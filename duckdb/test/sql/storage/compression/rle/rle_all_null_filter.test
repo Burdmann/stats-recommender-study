@@ -1,0 +1,62 @@
+# name: test/sql/storage/compression/rle/rle_all_null_filter.test
+# description: Filters that keep NULLs must not use the data-first filter path on RLE data with constant (all-NULL) validity
+# group: [rle]
+
+load __TEST_DIR__/rle_all_null_filter.db
+
+statement ok
+PRAGMA force_compression = 'rle'
+
+# all-NULL row groups: RLE data + constant validity
+statement ok
+CREATE TABLE all_null AS SELECT NULL::INT AS i FROM range(300000);
+
+# first row group all-NULL, then mixed
+statement ok
+CREATE TABLE first_half_null AS SELECT CASE WHEN r < 150000 THEN NULL ELSE r % 7 END::INT AS i FROM range(300000) t(r);
+
+statement ok
+CHECKPOINT
+
+query T
+SELECT DISTINCT compression FROM pragma_storage_info('all_null') WHERE segment_type = 'VALIDITY'
+----
+Constant
+
+query I
+SELECT COUNT(*) FROM all_null WHERE i IS NULL
+----
+300000
+
+query I
+SELECT COUNT(*) FROM all_null WHERE i IS NOT NULL
+----
+0
+
+query I
+SELECT COUNT(*) FROM first_half_null WHERE i IS NULL
+----
+150000
+
+query I
+SELECT COUNT(*) FROM first_half_null WHERE i IS NOT NULL
+----
+150000
+
+# OR containing IS NULL keeps NULLs
+query I
+SELECT COUNT(*) = (SELECT 150000 + COUNT(*) FROM first_half_null WHERE i = 3) FROM first_half_null WHERE i IS NULL OR i = 3
+----
+true
+
+# expression filter that is true for NULL
+query I
+SELECT COUNT(*) FROM first_half_null WHERE coalesce(i, -1) = -1
+----
+150000
+
+# filters that remove NULLs are unaffected
+query I
+SELECT COUNT(*) = (SELECT COUNT(*) FROM first_half_null WHERE i + 0 = 3) FROM first_half_null WHERE i = 3
+----
+true

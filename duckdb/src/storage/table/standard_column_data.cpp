@@ -8,6 +8,9 @@
 #include "duckdb/common/serializer/serializer.hpp"
 #include "duckdb/common/serializer/deserializer.hpp"
 #include "duckdb/storage/table/column_data_checkpointer.hpp"
+#include "duckdb/planner/filter/conjunction_filter.hpp"
+#include "duckdb/planner/filter/expression_filter.hpp"
+#include "duckdb/planner/table_filter_state.hpp"
 
 namespace duckdb {
 
@@ -79,6 +82,49 @@ idx_t StandardColumnData::ScanCount(ColumnScanState &state, Vector &result, idx_
 	return scan_count;
 }
 
+//! Whether the filter can let a NULL value pass. Conservative: returns true when unsure.
+static bool FilterCanKeepNulls(const LogicalType &type, const TableFilter &filter, TableFilterState &filter_state) {
+	switch (filter.filter_type) {
+	case TableFilterType::IS_NULL:
+		return true;
+	case TableFilterType::CONSTANT_COMPARISON:
+	case TableFilterType::IS_NOT_NULL:
+	case TableFilterType::IN_FILTER:
+	case TableFilterType::DYNAMIC_FILTER:
+		return false;
+	case TableFilterType::OPTIONAL_FILTER:
+		// optional filters are not executed during the scan and remove nothing
+		return false;
+	case TableFilterType::CONJUNCTION_AND: {
+		auto &conjunction = filter.Cast<ConjunctionAndFilter>();
+		auto &state = filter_state.Cast<ConjunctionAndFilterState>();
+		for (idx_t i = 0; i < conjunction.child_filters.size(); i++) {
+			if (!FilterCanKeepNulls(type, *conjunction.child_filters[i], *state.child_states[i])) {
+				return false;
+			}
+		}
+		return true;
+	}
+	case TableFilterType::CONJUNCTION_OR: {
+		auto &conjunction = filter.Cast<ConjunctionOrFilter>();
+		auto &state = filter_state.Cast<ConjunctionOrFilterState>();
+		for (idx_t i = 0; i < conjunction.child_filters.size(); i++) {
+			if (FilterCanKeepNulls(type, *conjunction.child_filters[i], *state.child_states[i])) {
+				return true;
+			}
+		}
+		return false;
+	}
+	case TableFilterType::EXPRESSION_FILTER: {
+		auto &expr_filter = filter.Cast<ExpressionFilter>();
+		auto &state = filter_state.Cast<ExpressionFilterState>();
+		return expr_filter.EvaluateWithConstant(state.executor, Value(type));
+	}
+	default:
+		return true;
+	}
+}
+
 void StandardColumnData::Filter(TransactionData transaction, idx_t vector_index, ColumnScanState &state, Vector &result,
                                 SelectionVector &sel, idx_t &count, const TableFilter &filter,
                                 TableFilterState &filter_state) {
@@ -92,6 +138,15 @@ void StandardColumnData::Filter(TransactionData transaction, idx_t vector_index,
 	auto scan_type = GetVectorScanType(state, target_count, result);
 	bool scan_entire_vector = scan_type == ScanVectorType::SCAN_ENTIRE_VECTOR;
 	bool verify_fetch_row = state.scan_options && state.scan_options->force_fetch_row;
+	if (has_filter && validity_has_filter && scan_entire_vector && !verify_fetch_row) {
+		// The specialized path filters the data first and the validity second. The data filter sees arbitrary
+		// values in NULL positions, so it may drop NULL rows - which the validity filter cannot add back.
+		// That is only correct if the filter removes NULLs anyway. Otherwise (e.g. IS NULL) use the generic path.
+		// This matters e.g. for an all-NULL segment stored as RLE data + constant validity.
+		if (FilterCanKeepNulls(result.GetType(), filter, filter_state)) {
+			has_filter = false;
+		}
+	}
 	if (!has_filter || !validity_has_filter || !scan_entire_vector || verify_fetch_row) {
 		// we are not scanning an entire vector - this can have several causes (updates, etc)
 		ColumnData::Filter(transaction, vector_index, state, result, sel, count, filter, filter_state);
