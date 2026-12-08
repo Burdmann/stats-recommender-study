@@ -94,6 +94,11 @@ struct DBConfigOptions {
 	AccessMode access_mode = AccessMode::AUTOMATIC;
 	//! Checkpoint when WAL reaches this size (default: 16MB)
 	idx_t checkpoint_wal_size = 1 << 24;
+	//! Whether `custom_statistic_type` was set for this database. If not, the process-wide
+	//! StatisticsSet::default_type (shell flag `-statistic`) is used for additional statistics
+	bool custom_statistic_type_set = false;
+	//! The STATISTIC_TYPE (as integer) to build additional statistics with, if custom_statistic_type_set
+	int8_t custom_statistic_type = 0;
 	//! Whether or not to use Direct IO, bypassing operating system buffers
 	bool use_direct_io = false;
 	//! Whether extensions should be loaded on start-up

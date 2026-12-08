@@ -10,6 +10,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "duckdb/main/settings.hpp"
+#include "duckdb/storage/statistics/additional/stats_set.hpp"
 
 #include "duckdb/common/enums/access_mode.hpp"
 #include "duckdb/catalog/catalog_search_path.hpp"
@@ -296,6 +297,32 @@ void CheckpointThresholdSetting::SetGlobal(DatabaseInstance *db, DBConfig &confi
 Value CheckpointThresholdSetting::GetSetting(const ClientContext &context) {
 	auto &config = DBConfig::GetConfig(context);
 	return Value(StringUtil::BytesToHumanReadableString(config.options.checkpoint_wal_size));
+}
+
+//===----------------------------------------------------------------------===//
+// Custom Statistic Type
+//===----------------------------------------------------------------------===//
+void CustomStatisticTypeSetting::SetGlobal(DatabaseInstance *db, DBConfig &config, const Value &input) {
+	STATISTIC_TYPE type;
+	if (!StatisticsSet::TryParseType(input.ToString(), type)) {
+		throw InvalidInputException("Unrecognized statistic type \"%s\" for custom_statistic_type, expected a name "
+		                            "such as 'MIN_MAX' or a number between 0 and %d",
+		                            input.ToString(), MAX_STAT);
+	}
+	config.options.custom_statistic_type = static_cast<int8_t>(type);
+	config.options.custom_statistic_type_set = true;
+}
+
+void CustomStatisticTypeSetting::ResetGlobal(DatabaseInstance *db, DBConfig &config) {
+	config.options.custom_statistic_type = DBConfigOptions().custom_statistic_type;
+	config.options.custom_statistic_type_set = DBConfigOptions().custom_statistic_type_set;
+}
+
+Value CustomStatisticTypeSetting::GetSetting(const ClientContext &context) {
+	auto &config = DBConfig::GetConfig(context);
+	auto type = config.options.custom_statistic_type_set ? static_cast<STATISTIC_TYPE>(config.options.custom_statistic_type)
+	                                                     : StatisticsSet::default_type;
+	return Value(StatisticsSet::TypeToString(type));
 }
 
 //===----------------------------------------------------------------------===//

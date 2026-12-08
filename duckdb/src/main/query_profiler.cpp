@@ -283,6 +283,9 @@ void QueryProfiler::EndQuery() {
 				GetCumulativeMetric<double>(*root, MetricsType::CUMULATIVE_CUSTOM_STATISTICS_TIME,
 				                            MetricsType::CUSTOM_STATISTICS_TIME);
 			}
+			if (info.Enabled(settings, MetricsType::CUMULATIVE_ROW_SCAN_TIME)) {
+				GetCumulativeMetric<double>(*root, MetricsType::CUMULATIVE_ROW_SCAN_TIME, MetricsType::ROW_SCAN_TIME);
+			}
 			if (info.Enabled(settings, MetricsType::CUMULATIVE_ACTUAL_ROWS_SCANNED)) {
 				GetCumulativeMetric<idx_t>(*root, MetricsType::CUMULATIVE_ACTUAL_ROWS_SCANNED,
 				                           MetricsType::ACTUAL_ROWS_SCANNED);
@@ -432,10 +435,12 @@ OperatorProfiler::OperatorProfiler(ClientContext &context) : context(context) {
 
 void OperatorProfiler::StartOperator(optional_ptr<const PhysicalOperator> phys_op) {
 	Util::track_stat_eval_time = false;
+	Util::track_row_scan_time = false;
 	Util::track_actual_rows_scanned = false;
 	Util::track_filter_input_rows = false;
 	Util::track_rows_in_qualifying_partitions = false;
 	custom_statistics_timer_active = false;
+	row_scan_timer_active = false;
 	actual_rows_scanned_timer_active = false;
 	filter_input_rows_timer_active = false;
 	rows_in_qualifying_partitions_timer_active = false;
@@ -462,6 +467,11 @@ void OperatorProfiler::StartOperator(optional_ptr<const PhysicalOperator> phys_o
 	}
 	if (active_operator->type == PhysicalOperatorType::TABLE_SCAN) {
 		StartCustomStatisticsTimer();
+		if (ProfilingInfo::Enabled(settings, MetricsType::ROW_SCAN_TIME)) {
+			row_scan_time_start = Util::row_scan_time;
+			row_scan_timer_active = true;
+			Util::track_row_scan_time = true;
+		}
 		if (ProfilingInfo::Enabled(settings, MetricsType::ACTUAL_ROWS_SCANNED)) {
 			actual_rows_scanned_start = Util::actual_rows_scanned;
 			actual_rows_scanned_timer_active = true;
@@ -509,6 +519,12 @@ void OperatorProfiler::EndOperator(optional_ptr<DataChunk> chunk) {
 		auto &info = GetOperatorInfo(*active_operator);
 		if (active_operator->type == PhysicalOperatorType::TABLE_SCAN) {
 			EndCustomStatisticsTimer(*active_operator);
+			if (row_scan_timer_active) {
+				Util::track_row_scan_time = false;
+				auto row_scan_time = Util::row_scan_time - row_scan_time_start;
+				GetOperatorInfo(*active_operator).AddRowScanTime(static_cast<double>(row_scan_time) / 1e9);
+				row_scan_timer_active = false;
+			}
 			if (actual_rows_scanned_timer_active) {
 				Util::track_actual_rows_scanned = false;
 				auto actual_rows_scanned = Util::actual_rows_scanned - actual_rows_scanned_start;
@@ -555,6 +571,7 @@ void OperatorProfiler::EndOperator(optional_ptr<DataChunk> chunk) {
 		}
 	}
 	Util::track_stat_eval_time = false;
+	Util::track_row_scan_time = false;
 	Util::track_actual_rows_scanned = false;
 	Util::track_filter_input_rows = false;
 	Util::track_rows_in_qualifying_partitions = false;
@@ -661,6 +678,10 @@ void QueryProfiler::Flush(OperatorProfiler &profiler) {
 		if (op.type == PhysicalOperatorType::TABLE_SCAN &&
 		    ProfilingInfo::Enabled(profiler.settings, MetricsType::CUSTOM_STATISTICS_TIME)) {
 			info.MetricSum<double>(MetricsType::CUSTOM_STATISTICS_TIME, node.second.custom_statistics_time);
+		}
+		if (op.type == PhysicalOperatorType::TABLE_SCAN &&
+		    ProfilingInfo::Enabled(profiler.settings, MetricsType::ROW_SCAN_TIME)) {
+			info.MetricSum<double>(MetricsType::ROW_SCAN_TIME, node.second.row_scan_time);
 		}
 		if (op.type == PhysicalOperatorType::TABLE_SCAN &&
 		    ProfilingInfo::Enabled(profiler.settings, MetricsType::ACTUAL_ROWS_SCANNED)) {

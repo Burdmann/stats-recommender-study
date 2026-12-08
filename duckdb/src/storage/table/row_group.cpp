@@ -441,15 +441,19 @@ bool RowGroup::CheckZonemap(ScanFilterInfo &filters) {
 		auto &filter = entry.filter;
 		auto base_column_index = entry.table_column_index;
 		GetColumn(base_column_index).stats->statistics.is_rowgroup = true;
+		uint64_t eval_start_nano = Util::log_statistics ? Util::GetTimeNano() : 0;
 		auto prune_result = GetColumn(base_column_index).CheckZonemap(filter);
 		if (Util::log_statistics) {
+			// eval_time: duration of evaluating this column's statistics against the filter, in ns
+			uint64_t eval_time_nano = Util::GetTimeNano() - eval_start_nano;
 			auto table_identifier = GetTableInfo().GetTableName();
 			fprintf(
 			    stderr,
 			    "%lx,%lu,%lu,EVAL_STATISTICS,\"{\"\"table_id\"\":\"\"%s\"\",\"\"rowgroup\"\":%lu,\"\"column\"\":%lu,"
-			    "\"\"start_time\"\":%lu,\"\"result\"\":%u}\"\n",
+			    "\"\"start_time\"\":%lu,\"\"result\"\":%u,\"\"eval_time\"\":%lu}\"\n",
 			    duckdb::Util::session_id, duckdb::Util::command_count, duckdb::Util::GetTime(),
-			    table_identifier.c_str(), this->index, base_column_index, Util::GetTime(), (unsigned int)prune_result);
+			    table_identifier.c_str(), this->index, base_column_index, Util::GetTime(), (unsigned int)prune_result,
+			    eval_time_nano);
 		}
 		if (prune_result == FilterPropagateResult::FILTER_ALWAYS_FALSE ||
 		    prune_result == FilterPropagateResult::FILTER_FALSE_OR_NULL) {
@@ -614,6 +618,9 @@ void RowGroup::TemplatedScan(TransactionData transaction, CollectionScanState &s
 		if (Util::track_actual_rows_scanned) {
 			Util::actual_rows_scanned += max_count;
 		}
+		// Times all work on this vector after it survived pruning (MVCC check, filter scan, column fetch).
+		// Released on every exit from this iteration (continue/break) since it is scoped to the loop body.
+		RowScanTimer row_scan_timer;
 
 		// second, scan the version chunk manager to figure out which tuples to load for this transaction
 		idx_t count;

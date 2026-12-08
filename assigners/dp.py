@@ -25,7 +25,7 @@ EMPTY_SIZE = 0
 
 for i,line in enumerate(IN_FILE):
     if i==0:continue
-    table_name,rowgroup,col,statistic,statistic_alias,size,pruning_power = line.split(",")
+    table_name,rowgroup,col,statistic,statistic_alias,size,pruning_power = line.split(",")[:7]
     rowgroup,col,statistic,size,pruning_power = map(int,[rowgroup,col,statistic,size,pruning_power])
     stats.add(statistic)
     if statistic == 0:

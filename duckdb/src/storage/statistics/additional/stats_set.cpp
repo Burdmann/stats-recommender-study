@@ -1,9 +1,42 @@
 #include "duckdb/storage/statistics/additional/stats_set.hpp"
 
+#include <cctype>
+
 namespace duckdb {
 
 STATISTIC_TYPE StatisticsSet::default_type = STATISTIC_TYPE::NONE;
 std::unordered_map<std::tuple<std::string, unsigned int, unsigned int>, STATISTIC_TYPE, StatisticsSetKeyHash>
     StatisticsSet::mapping;
+
+static const char *const STATISTIC_TYPE_NAMES[] = {
+    "NONE",           "MIN_MAX",          "CLUSTER_SMALL",     "CLUSTER_MEDIUM",      "CLUSTER_LARGE",
+    "BLOOM_SMALL",    "BLOOM_MEDIUM",     "BLOOM_LARGE",       "DICTIONARY",          "BLOOM_TINY",
+    "NULLSPACE_TINY", "NULLSPACE_SMALL",  "NULLSPACE_MEDIUM",  "NULLSPACE_LARGE",     "OCCUPANCY_TINY",
+    "OCCUPANCY_SMALL", "OCCUPANCY_MEDIUM", "OCCUPANCY_LARGE",  "HASHED_NGRAM_TINY",   "HASHED_NGRAM_SMALL",
+    "HASHED_NGRAM_MEDIUM", "HASHED_NGRAM_LARGE"};
+static_assert(sizeof(STATISTIC_TYPE_NAMES) / sizeof(STATISTIC_TYPE_NAMES[0]) == MAX_STAT + 1,
+              "STATISTIC_TYPE_NAMES must have one entry per STATISTIC_TYPE in [0, MAX_STAT]");
+
+const char *StatisticsSet::TypeToString(STATISTIC_TYPE type) {
+	auto index = static_cast<int>(type);
+	if (index < 0 || index > MAX_STAT) {
+		return "ERROR";
+	}
+	return STATISTIC_TYPE_NAMES[index];
+}
+
+bool StatisticsSet::TryParseType(const std::string &input, STATISTIC_TYPE &result) {
+	std::string upper;
+	for (auto c : input) {
+		upper += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+	}
+	for (int i = 0; i <= MAX_STAT; i++) {
+		if (upper == STATISTIC_TYPE_NAMES[i] || upper == std::to_string(i)) {
+			result = static_cast<STATISTIC_TYPE>(i);
+			return true;
+		}
+	}
+	return false;
+}
 
 } // namespace duckdb

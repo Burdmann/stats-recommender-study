@@ -44,6 +44,7 @@ struct OperatorInformation {
 
 	double time = 0;
 	double custom_statistics_time = 0;
+	double row_scan_time = 0;
 	idx_t actual_rows_scanned = 0;
 	idx_t filter_input_rows = 0;
 	idx_t rows_in_qualifying_partitions = 0;
@@ -62,6 +63,10 @@ struct OperatorInformation {
 
 	void AddCustomStatisticsTime(double n_time) {
 		custom_statistics_time += n_time;
+	}
+
+	void AddRowScanTime(double n_time) {
+		row_scan_time += n_time;
 	}
 
 	void AddActualRowsScanned(idx_t n_rows) {
@@ -132,11 +137,13 @@ private:
 	//! The timer used to time the execution time of the individual Physical Operators
 	Profiler op;
 	uint64_t custom_statistics_time_start = 0;
+	uint64_t row_scan_time_start = 0;
 	uint64_t actual_rows_scanned_start = 0;
 	uint64_t filter_input_rows_start = 0;
 	uint64_t rows_in_qualifying_partitions_start = 0;
 	bool statistic_sizes_timer_active = false;
 	bool custom_statistics_timer_active = false;
+	bool row_scan_timer_active = false;
 	bool actual_rows_scanned_timer_active = false;
 	bool filter_input_rows_timer_active = false;
 	bool rows_in_qualifying_partitions_timer_active = false;

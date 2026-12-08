@@ -4586,7 +4586,23 @@ int ShellState::ProcessInput(InputMode mode) {
 		}
 		if (nSql && line_contains_semicolon(&zSql[nSqlPrior], nSql - nSqlPrior) && sqlite3_complete(zSql)) {
 			duckdb::ConstantFilter::clear_set();
+			// Both logged times are in nanoseconds. SCAN_TIME is summed over all threads scanning rows,
+			// TOTAL_TIME is the wall time of running the statement (parse to rendered result) on this thread.
+			uint64_t scan_time_start = 0;
+			uint64_t total_time_start = 0;
+			if (duckdb::Util::log_statistics) {
+				scan_time_start = duckdb::Util::log_row_scan_time.load();
+				total_time_start = duckdb::Util::GetTimeNano();
+			}
 			errCnt += RunOneSqlLine(mode, zSql);
+			if (duckdb::Util::log_statistics) {
+				uint64_t total_time = duckdb::Util::GetTimeNano() - total_time_start;
+				uint64_t scan_time = duckdb::Util::log_row_scan_time.load() - scan_time_start;
+				fprintf(stderr, "%lx,%lu,%lu,SCAN_TIME,\"{\"\"time\"\":\"\"%lu\"\"}\"\n", duckdb::Util::session_id,
+				        duckdb::Util::command_count, duckdb::Util::GetTimeNano(), scan_time);
+				fprintf(stderr, "%lx,%lu,%lu,TOTAL_TIME,\"{\"\"time\"\":\"\"%lu\"\"}\"\n", duckdb::Util::session_id,
+				        duckdb::Util::command_count, duckdb::Util::GetTimeNano(), total_time);
+			}
 			duckdb::Util::command_count++;
 			nSql = 0;
 			if (outCount) {

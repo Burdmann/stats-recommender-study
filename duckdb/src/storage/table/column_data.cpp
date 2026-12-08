@@ -1,4 +1,5 @@
 #include "duckdb/storage/table/column_data.hpp"
+#include "duckdb/main/config.hpp"
 #include "duckdb/common/exception/transaction_exception.hpp"
 #include "duckdb/common/vector_operations/vector_operations.hpp"
 #include "duckdb/function/compression_function.hpp"
@@ -57,6 +58,14 @@ void ColumnData::SetStart(idx_t new_start) {
 		offset += segment.count;
 	}
 	data.Reinitialize();
+}
+
+STATISTIC_TYPE ColumnData::GetDefaultStatisticType() const {
+	auto &options = DBConfig::GetConfig(GetDatabase()).options;
+	if (options.custom_statistic_type_set) {
+		return static_cast<STATISTIC_TYPE>(options.custom_statistic_type);
+	}
+	return StatisticsSet::default_type;
 }
 
 DatabaseInstance &ColumnData::GetDatabase() const {

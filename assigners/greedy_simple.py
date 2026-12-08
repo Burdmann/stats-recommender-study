@@ -1,36 +1,28 @@
+# Greedily picks the statistic with the largest expected time improvement over NONE, ignoring size.
+# Usage: greedy_simple.py <final.csv> <assignment_out.csv> <budget> <timing.json>
 import sys
 
-IN_FILE = open(sys.argv[1],"r")
-OUT_FILE = open(sys.argv[2],"w+")
+from time_model import NONE_STATISTIC, load_options, write_assignment
+
+options = load_options(sys.argv[1], sys.argv[4])
 budget = int(sys.argv[3])
 
-OUT_FILE.write("table_name,rowgroup,col,statistic\n")
-
 mapping = {}
+candidates = []
+for key, stats in options.items():
+    none_size, none_benefit = stats[NONE_STATISTIC]
+    budget -= none_size
+    mapping[key] = NONE_STATISTIC
+    for statistic, (size, benefit) in stats.items():
+        improvement = benefit - none_benefit
+        if statistic != NONE_STATISTIC and improvement > 0:
+            candidates.append((-improvement, size - none_size, key, statistic))
 
-options = []
+candidates.sort()
 
-for i,line in enumerate(IN_FILE):
-    if i==0:continue
-    table_name,rowgroup,col,statistic,statistic_alias,size,pruning_power = line.split(",")
-    rowgroup,col,statistic,size = map(int,[rowgroup,col,statistic,size])
-    pruning_power = float(pruning_power)
-    if statistic == 0:
-        budget -= size
-        mapping[(table_name,rowgroup,col)] = statistic
-    else:
-        options.append((-pruning_power,size,table_name,rowgroup,col,statistic))
+for _, extra_size, key, statistic in candidates:
+    if mapping[key] == NONE_STATISTIC and extra_size <= budget:
+        budget -= extra_size
+        mapping[key] = statistic
 
-IN_FILE.close()
-options.sort()
-
-for _,size,table_name,rowgroup,col,statistic in options:
-    if mapping[(table_name,rowgroup,col)] == 0 and size <= budget:
-        budget-=size
-        mapping[(table_name,rowgroup,col)] = statistic
-
-for table_name,rowgroup,col in mapping:
-    statistic = mapping[(table_name,rowgroup,col)]
-    OUT_FILE.write(f"{table_name},{rowgroup},{col},{statistic}\n")
-
-OUT_FILE.close()
+write_assignment(sys.argv[2], mapping)

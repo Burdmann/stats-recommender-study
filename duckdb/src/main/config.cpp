@@ -176,6 +176,8 @@ static const ConfigurationOption internal_options[] = {
     DUCKDB_GLOBAL(ThreadsSetting),
     DUCKDB_GLOBAL(UsernameSetting),
     DUCKDB_GLOBAL(ZstdMinStringLengthSetting),
+    // appended (not sorted in) so that the index-based setting_aliases below stay valid
+    DUCKDB_GLOBAL(CustomStatisticTypeSetting),
     FINAL_SETTING};
 
 static const ConfigurationAlias setting_aliases[] = {DUCKDB_SETTING_ALIAS("memory_limit", 84),

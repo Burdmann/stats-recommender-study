@@ -85,6 +85,9 @@ public:
 		return block_manager;
 	}
 	DatabaseInstance &GetDatabase() const;
+	//! The statistic type to build additional statistics with: the database's `custom_statistic_type` if set,
+	//! otherwise the process-wide StatisticsSet::default_type
+	STATISTIC_TYPE GetDefaultStatisticType() const;
 	DataTableInfo &GetTableInfo() const;
 	StorageManager &GetStorageManager() const;
 	virtual idx_t GetMaxEntry();
@@ -302,7 +305,8 @@ public:
 		}
 		uint64_t start_time = Util::GetTime();
 		auto table_identifier = info.GetTableName();
-		stats.additional_stats = StatisticsSet::construct<T>(temp_storage, table_identifier, index, column);
+		stats.additional_stats =
+		    StatisticsSet::construct<T>(temp_storage, table_identifier, index, column, GetDefaultStatisticType());
 		AdditionalStats<T> *astats = ((AdditionalStats<T> *)stats.additional_stats);
 		if (Util::log_statistics)
 			fprintf(stderr,

@@ -71,44 +71,16 @@ plot_selectivity_pair() {
 #   --configuration "OCCUPANCY_200=Occupancy" \
 #   --configuration "DICTIONARY=Dictionary"
 
-# plot_pair experiment_results/github/processed \
-#   --group "temporal\nrange query=q1,q2,q3" \
-#   --group "point query\n(low NDV)=q4,q5,q6" \
-#   --group "point query\n(medium NDV)=q7,q8,q9" \
-#   --group "point query\n(high NDV)=q10,q11,q12,q13" \
-#   --group "point query\n(near-unique)=q14,q15" \
-#   --group "point queries\nmulti-column=q16,q17,q18,q19" \
-#   --group "temporal range\n+ point query=q20,q21,q22,q23" \
-#   --group "numeric\nrange query=q26,q27,q28" \
-#   --group "string queries=q29,q30" \
-#   --configuration "MIN_MAX=Min/max" \
-#   --configuration "BLOOM_1=Bloom filter" \
-#   --configuration "GREEDY_1=Greedy" \
-#   --configuration "NULLSPACE_1=Nullspace" \
-#   --configuration "OCCUPANCY_1=Occupancy" \
-#   --configuration "NGRAM_1=N-Gram" \
-#   --configuration "CLUSTER_10=Min/max clusters" \
-#   --configuration "BLOOM_10=Bloom filter" \
-#   --configuration "GREEDY_10=Greedy" \
-#   --configuration "NULLSPACE_10=Nullspace" \
-#   --configuration "OCCUPANCY_10=Occupancy" \
-#   --configuration "NGRAM_10=N-Gram" \
-#   --configuration "CLUSTER_50=Min/max clusters" \
-#   --configuration "BLOOM_50=Bloom filter" \
-#   --configuration "GREEDY_50=Greedy" \
-#   --configuration "NULLSPACE_50=Nullspace" \
-#   --configuration "OCCUPANCY_50=Occupancy" \
-#   --configuration "NGRAM_50=N-Gram" \
-#   --configuration "CLUSTER_200=Min/max clusters" \
-#   --configuration "BLOOM_200=Bloom filter" \
-#   --configuration "GREEDY_200=Greedy" \
-#   --configuration "NULLSPACE_200=Nullspace" \
-#   --configuration "OCCUPANCY_200=Occupancy" \
-#   --configuration "NGRAM_200=N-Gram" \
-#   --configuration "DICTIONARY=Dictionary"
-
 plot_pair experiment_results/github/processed \
-  --group "string queries=q30" \
+  --group "temporal\nrange query=q1,q2,q3" \
+  --group "point query\n(low NDV, string)=q4,q5,q6" \
+  --group "point query\n(medium NDV)=q7,q8,q9" \
+  --group "point query\n(high NDV)=q10,q11,q12" \
+  --group "point query\n(near-unique)=q14,q15" \
+  --group "point queries\nmulti-column=q16,q17,q18,q19" \
+  --group "temporal range\n+ point query=q20,q21,q22,q23" \
+  --group "numeric\nrange query=q26,q27,q28" \
+  --group "string queries=q29" \
   --configuration "MIN_MAX=Min/max" \
   --configuration "BLOOM_1=Bloom filter" \
   --configuration "GREEDY_1=Greedy" \
@@ -134,6 +106,34 @@ plot_pair experiment_results/github/processed \
   --configuration "OCCUPANCY_200=Occupancy" \
   --configuration "NGRAM_200=N-Gram" \
   --configuration "DICTIONARY=Dictionary"
+
+# plot_pair experiment_results/github/processed \
+#   --group "string queries=q30" \
+#   --configuration "MIN_MAX=Min/max" \
+#   --configuration "BLOOM_1=Bloom filter" \
+#   --configuration "GREEDY_1=Greedy" \
+#   --configuration "NULLSPACE_1=Nullspace" \
+#   --configuration "OCCUPANCY_1=Occupancy" \
+#   --configuration "NGRAM_1=N-Gram" \
+#   --configuration "CLUSTER_10=Min/max clusters" \
+#   --configuration "BLOOM_10=Bloom filter" \
+#   --configuration "GREEDY_10=Greedy" \
+#   --configuration "NULLSPACE_10=Nullspace" \
+#   --configuration "OCCUPANCY_10=Occupancy" \
+#   --configuration "NGRAM_10=N-Gram" \
+#   --configuration "CLUSTER_50=Min/max clusters" \
+#   --configuration "BLOOM_50=Bloom filter" \
+#   --configuration "GREEDY_50=Greedy" \
+#   --configuration "NULLSPACE_50=Nullspace" \
+#   --configuration "OCCUPANCY_50=Occupancy" \
+#   --configuration "NGRAM_50=N-Gram" \
+#   --configuration "CLUSTER_200=Min/max clusters" \
+#   --configuration "BLOOM_200=Bloom filter" \
+#   --configuration "GREEDY_200=Greedy" \
+#   --configuration "NULLSPACE_200=Nullspace" \
+#   --configuration "OCCUPANCY_200=Occupancy" \
+#   --configuration "NGRAM_200=N-Gram" \
+#   --configuration "DICTIONARY=Dictionary"
 
 # plot_selectivity_pair experiment_results/flights_line_plot \
 #   --group "range=q9,q10,q11" \

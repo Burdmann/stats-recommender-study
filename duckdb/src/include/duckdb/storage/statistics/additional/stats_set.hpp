@@ -113,6 +113,11 @@ public:
 	static std::unordered_map<std::tuple<std::string, unsigned int, unsigned int>, STATISTIC_TYPE, StatisticsSetKeyHash>
 	    mapping;
 
+	//! Name of a statistic type as used by the `custom_statistic_type` setting (e.g. "MIN_MAX")
+	static const char *TypeToString(STATISTIC_TYPE type);
+	//! Parses a statistic type from its name (case-insensitive, e.g. "min_max") or its number (e.g. "1")
+	static bool TryParseType(const std::string &input, STATISTIC_TYPE &result);
+
 	static inline FilterPropagateResult QueryLike(AdditionalStats<std::string> *stats, const std::string &pattern) {
 		switch (stats->type) {
 		case STATISTIC_TYPE::HASHED_NGRAM_TINY:
@@ -224,10 +229,10 @@ public:
 
 	template <class T>
 	static inline AdditionalStats<T> *construct(std::vector<T> &data, std::string table_name, unsigned int rowgroup,
-	                                            unsigned int column) {
+	                                            unsigned int column, STATISTIC_TYPE fallback_type) {
 		auto ptr = mapping.find(std::make_tuple(table_name, rowgroup, column));
 		if (ptr == mapping.end())
-			return construct(data, default_type);
+			return construct(data, fallback_type);
 		else
 			return construct(data, ptr->second);
 	}

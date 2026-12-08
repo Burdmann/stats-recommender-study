@@ -1262,6 +1262,18 @@ struct ZstdMinStringLengthSetting {
 	static Value GetSetting(const ClientContext &context);
 };
 
+struct CustomStatisticTypeSetting {
+	using RETURN_TYPE = string;
+	static constexpr const char *Name = "custom_statistic_type";
+	static constexpr const char *Description =
+	    "Statistic type used to build additional (custom) statistics for this database, e.g. 'MIN_MAX'. Overrides the "
+	    "shell's -statistic flag; per-table mappings from -statistic-file still take precedence";
+	static constexpr const char *InputType = "VARCHAR";
+	static void SetGlobal(DatabaseInstance *db, DBConfig &config, const Value &parameter);
+	static void ResetGlobal(DatabaseInstance *db, DBConfig &config);
+	static Value GetSetting(const ClientContext &context);
+};
+
 //===----------------------------------------------------------------------===//
 // End of the auto-generated list of settings structures
 //===--------------------------------------------------------------------===//

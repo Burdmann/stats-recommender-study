@@ -18,7 +18,7 @@ do
     rm -r profiler
 done
 
-python3 analyser_processor.py $out_dir/final.csv \
+python3 analyser_processor.py $out_dir/final.csv $out_dir/timing.json \
 	"NONE" $out_dir/0.log \
 	"MIN_MAX" $out_dir/1.log \
 	"CLUSTER_SMALL" $out_dir/2.log \

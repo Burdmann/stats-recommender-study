@@ -1,50 +1,58 @@
+# Greedily picks the statistic upgrade with the largest expected time improvement per byte.
+# Usage: greedy.py <final.csv> <assignment_out.csv> <budget> <timing.json>
 import sys
-from collections import defaultdict
 import heapq
 
-IN_FILE = open(sys.argv[1],"r")
-OUT_FILE = open(sys.argv[2],"w+")
+from time_model import NONE_STATISTIC, load_options, write_assignment
+
+options = load_options(sys.argv[1], sys.argv[4])
 budget = int(sys.argv[3])
 
-OUT_FILE.write("table_name,rowgroup,col,statistic\n")
-
+# Every partition starts with the NONE statistic, which has to fit in the budget.
 mapping = {}
-current_pruning_power = defaultdict(float)
-current_size = defaultdict(int)
+current_benefit = {}
+current_size = {}
+for key, stats in options.items():
+    size, benefit = stats[NONE_STATISTIC]
+    budget -= size
+    mapping[key] = NONE_STATISTIC
+    current_benefit[key] = benefit
+    current_size[key] = size
+
+
+def priority(gain, extra_size):
+    """Heap priority of an upgrade (smaller pops first), or None if it does not improve time."""
+    if gain <= 0:
+        return None
+    if extra_size <= 0:  # faster and not larger: take it before anything that costs bytes
+        return (float("-inf"), -gain)
+    return (-gain / extra_size, -gain)
+
 
 pq = []
-
-for i,line in enumerate(IN_FILE):
-    if i==0:continue
-    table_name,rowgroup,col,statistic,statistic_alias,size,pruning_power = line.split(",")
-    rowgroup,col,statistic,size = map(int,[rowgroup,col,statistic,size])
-    pruning_power = float(pruning_power)
-    if statistic == 0:
-        budget -= size
-        mapping[(table_name,rowgroup,col)] = statistic
-        current_size[(table_name,rowgroup,col)] = size
-    else:
-        pq.append((-pruning_power/size,pruning_power,table_name,rowgroup,col,statistic,size))
-
-IN_FILE.close()
-
+for key, stats in options.items():
+    for statistic, (size, benefit) in stats.items():
+        prio = priority(benefit - current_benefit[key], size - current_size[key])
+        if prio is not None:
+            pq.append((prio, key, statistic))
 heapq.heapify(pq)
 
+# Lazy greedy: an entry's priority is recomputed against the partition's current statistic
+# when popped, and re-queued if it went stale.
 while pq:
-    val,pruning_power,table_name,rowgroup,col,statistic,size = heapq.heappop(pq)
-    if size-current_size[(table_name,rowgroup,col)] > budget or pruning_power <= current_pruning_power[(table_name,rowgroup,col)]:
+    prio, key, statistic = heapq.heappop(pq)
+    size, benefit = options[key][statistic]
+    gain = benefit - current_benefit[key]
+    extra_size = size - current_size[key]
+    new_prio = priority(gain, extra_size)
+    if new_prio is None or extra_size > budget:
         continue
-    new_val = -(pruning_power-current_pruning_power[(table_name,rowgroup,col)])/(size-current_size[(table_name,rowgroup,col)])
-    if val != new_val:
-        heapq.heappush(pq,(new_val,pruning_power,table_name,rowgroup,col,statistic,size))
+    if new_prio != prio:
+        heapq.heappush(pq, (new_prio, key, statistic))
         continue
-    budget -= size-current_size[(table_name,rowgroup,col)]
-    mapping[(table_name,rowgroup,col)] = statistic
-    current_pruning_power[(table_name,rowgroup,col)] = pruning_power
-    current_size[(table_name,rowgroup,col)] = size
+    budget -= extra_size
+    mapping[key] = statistic
+    current_benefit[key] = benefit
+    current_size[key] = size
 
-for table_name,rowgroup,col in mapping:
-    statistic = mapping[(table_name,rowgroup,col)]
-    OUT_FILE.write(f"{table_name},{rowgroup},{col},{statistic}\n")
-
-OUT_FILE.close()
+write_assignment(sys.argv[2], mapping)
