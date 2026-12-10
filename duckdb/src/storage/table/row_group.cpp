@@ -22,12 +22,16 @@
 #include "duckdb/transaction/duck_transaction_manager.hpp"
 #include "duckdb/storage/table/row_id_column_data.hpp"
 #include "duckdb/main/settings.hpp"
+#include "duckdb/storage/statistics/additional/multi_column_stats.hpp"
 
 namespace duckdb {
 
 RowGroup::RowGroup(RowGroupCollection &collection_p, idx_t start, idx_t count)
     : SegmentBase<RowGroup>(start, count), collection(collection_p), version_info(nullptr), deletes_is_loaded(false),
       allocation_size(0), row_id_is_loaded(false), has_changes(false) {
+	if (!StatisticsSet::multi_column_mapping.empty()) {
+		multi_column_stats = make_uniq<MultiColumnStatsState>();
+	}
 	Verify();
 }
 
@@ -535,6 +539,9 @@ bool RowGroup::CheckZonemap(ScanFilterInfo &filters) {
 	if (between_case_skip) {
 		return false;
 	}
+	if (multi_column_stats && !CheckMultiColumnStats(filters)) {
+		return false;
+	}
 	ConstantFilter::scanned_partitions.insert(GetColumn(0).stats->statistics.id);
 	return true;
 }
@@ -948,6 +955,102 @@ void RowGroup::InitStats(RowGroupAppendState &state) {
 	for (idx_t i = 0; i < GetColumnCount(); i++) {
 		GetColumn(i).InitStats(state.row_group->GetColumn(i).GetStats()->statistics, state.row_group->index, i);
 	}
+	InitMultiColumnStats();
+}
+
+void RowGroup::InitMultiColumnStats() {
+	if (!multi_column_stats) {
+		return;
+	}
+	auto &state = *multi_column_stats;
+	lock_guard<mutex> guard(state.lock);
+	auto pending_keys = std::move(state.pending_keys);
+	state.pending_keys.clear();
+	state.built = true;
+	if (state.invalidated) {
+		return;
+	}
+	auto table_identifier = GetTableInfo().GetTableName();
+	auto specs = StatisticsSet::GetMultiColumnSpecs(table_identifier, NumericCast<unsigned int>(index));
+	if (!specs) {
+		return;
+	}
+	for (auto &spec : *specs) {
+		auto keys = pending_keys.find(spec.columns);
+		if (keys == pending_keys.end()) {
+			// a column does not exist or has a type that cannot be part of a key
+			continue;
+		}
+		uint64_t start_time = Util::GetTime();
+		auto stats = StatisticsSet::construct<std::string>(keys->second.keys, spec.type);
+		if (!stats) {
+			continue;
+		}
+		state.statistics.push_back(MultiColumnStatistic {spec.columns, stats, keys->second.has_null});
+		auto size = StatisticsSet::Size<std::string>(stats);
+		auto columns = StatisticsSet::ColumnsToString(spec.columns);
+		if (Util::log_statistics) {
+			fprintf(stderr,
+			        "%lx,%lu,%lu,END_INITIALISE_MULTI_COLUMN_STATS,\"{\"\"table_id\"\":\"\"%s\"\",\"\"rowgroup\"\":%lu,"
+			        "\"\"columns\"\":\"\"%s\"\",\"\"type\"\":\"\"%s\"\",\"\"size\"\":%lu,\"\"start_time\"\":%lu}\"\n",
+			        Util::session_id, Util::command_count, Util::GetTime(), table_identifier.c_str(), index,
+			        columns.c_str(), StatisticsSet::Name<std::string>(stats), size, start_time);
+		}
+		if (Util::track_statistic_sizes) {
+			Util::statistic_sizes.push_back({index, spec.columns[0], size, columns});
+		}
+	}
+}
+
+bool RowGroup::CheckMultiColumnStats(ScanFilterInfo &filters) {
+	auto &state = *multi_column_stats;
+	lock_guard<mutex> guard(state.lock);
+	if (state.invalidated || state.statistics.empty()) {
+		return true;
+	}
+	std::unordered_map<idx_t, MultiColumnConstraint> constraints;
+	for (auto &entry : filters.GetFilterList()) {
+		auto column = entry.table_column_index;
+		if (column >= GetColumnCount()) {
+			continue;
+		}
+		constraints[column].Collect(entry.filter, GetColumn(column).type);
+	}
+	for (auto &statistic : state.statistics) {
+		bool usable = true;
+		for (auto column : statistic.columns) {
+			// an update changed values the statistic was built from
+			if (GetColumn(column).AdditionalStatsInvalidated()) {
+				usable = false;
+				break;
+			}
+		}
+		if (!usable) {
+			continue;
+		}
+		uint64_t eval_start_nano = Util::log_statistics || Util::track_stat_eval_time ? Util::GetTimeNano() : 0;
+		auto prune_result = MultiColumnStatsState::Check(statistic, constraints);
+		if (Util::log_statistics || Util::track_stat_eval_time) {
+			uint64_t eval_time_nano = Util::GetTimeNano() - eval_start_nano;
+			if (Util::track_stat_eval_time) {
+				Util::stat_eval_time += eval_time_nano;
+			}
+			if (Util::log_statistics) {
+				auto table_identifier = GetTableInfo().GetTableName();
+				auto columns = StatisticsSet::ColumnsToString(statistic.columns);
+				fprintf(stderr,
+				        "%lx,%lu,%lu,EVAL_MULTI_COLUMN_STATISTICS,\"{\"\"table_id\"\":\"\"%s\"\",\"\"rowgroup\"\":%lu,"
+				        "\"\"columns\"\":\"\"%s\"\",\"\"start_time\"\":%lu,\"\"result\"\":%u,\"\"eval_time\"\":%lu}\"\n",
+				        Util::session_id, Util::command_count, Util::GetTime(), table_identifier.c_str(), index,
+				        columns.c_str(), Util::GetTime(), (unsigned int)prune_result, eval_time_nano);
+			}
+		}
+		if (prune_result == FilterPropagateResult::FILTER_ALWAYS_FALSE ||
+		    prune_result == FilterPropagateResult::FILTER_FALSE_OR_NULL) {
+			return false;
+		}
+	}
+	return true;
 }
 
 void RowGroup::Append(RowGroupAppendState &state, DataChunk &chunk, idx_t append_count) {
@@ -958,6 +1061,17 @@ void RowGroup::Append(RowGroupAppendState &state, DataChunk &chunk, idx_t append
 		auto prev_allocation_size = col_data.GetAllocationSize();
 		col_data.Append(state.states[i], chunk.data[i], append_count);
 		allocation_size += col_data.GetAllocationSize() - prev_allocation_size;
+	}
+	if (multi_column_stats) {
+		auto column_sets = StatisticsSet::GetMultiColumnSets(GetTableInfo().GetTableName());
+		if (column_sets) {
+			lock_guard<mutex> guard(multi_column_stats->lock);
+			if (multi_column_stats->built) {
+				multi_column_stats->invalidated = true;
+			} else {
+				multi_column_stats->AppendKeys(*column_sets, chunk, append_count);
+			}
+		}
 	}
 	state.offset_in_row_group += append_count;
 }

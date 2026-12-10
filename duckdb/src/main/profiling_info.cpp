@@ -267,13 +267,14 @@ void ProfilingInfo::WriteMetricsToJSON(yyjson_mut_doc *doc, yyjson_mut_val *dest
 			}
 			auto entries = statistic_sizes;
 			std::sort(entries.begin(), entries.end(), [](const StatisticSizeInfo &left, const StatisticSizeInfo &right) {
-				return std::tie(left.partition_index, left.column_index) <
-				       std::tie(right.partition_index, right.column_index);
+				return std::tie(left.partition_index, left.column_index, left.columns) <
+				       std::tie(right.partition_index, right.column_index, right.columns);
 			});
 			entries.erase(std::unique(entries.begin(), entries.end(),
 			                          [](const StatisticSizeInfo &left, const StatisticSizeInfo &right) {
 				                          return left.partition_index == right.partition_index &&
-				                                 left.column_index == right.column_index;
+				                                 left.column_index == right.column_index &&
+				                                 left.columns == right.columns;
 			                          }),
 			              entries.end());
 			auto sizes = yyjson_mut_arr(doc);
@@ -282,6 +283,9 @@ void ProfilingInfo::WriteMetricsToJSON(yyjson_mut_doc *doc, yyjson_mut_val *dest
 				yyjson_mut_obj_add_uint(doc, size, "partition_index", entry.partition_index);
 				yyjson_mut_obj_add_uint(doc, size, "column_index", entry.column_index);
 				yyjson_mut_obj_add_uint(doc, size, "size_bytes", entry.size_bytes);
+				if (!entry.columns.empty()) {
+					yyjson_mut_obj_add_strcpy(doc, size, "columns", entry.columns.c_str());
+				}
 				yyjson_mut_arr_add_val(sizes, size);
 			}
 			yyjson_mut_obj_add_val(doc, dest, key_ptr, sizes);

@@ -25,6 +25,7 @@ namespace duckdb {
 class AttachedDatabase;
 class BlockManager;
 class ColumnData;
+class MultiColumnStatsState;
 class DatabaseInstance;
 class DataTable;
 class PartialBlockManager;
@@ -195,6 +196,8 @@ public:
 	static FilterPropagateResult CheckRowIdFilter(const TableFilter &filter, idx_t beg_row, idx_t end_row);
 
 	virtual void InitStats(RowGroupAppendState &state);
+	//! Builds the multi-column statistics of this row group from the keys collected during appends
+	void InitMultiColumnStats();
 	vector<MetaBlockPointer> CheckpointDeletes(MetadataManager &manager);
 
 private:
@@ -215,6 +218,9 @@ private:
 
 	bool HasUnloadedDeletes() const;
 
+	//! False if a multi-column statistic shows that no row of this row group can pass the filters
+	bool CheckMultiColumnStats(ScanFilterInfo &filters);
+
 private:
 	mutex row_group_lock;
 	vector<MetaBlockPointer> column_pointers;
@@ -227,6 +233,8 @@ private:
 	unique_ptr<ColumnData> row_id_column_data;
 	atomic<bool> row_id_is_loaded;
 	atomic<bool> has_changes;
+	//! Multi-column statistics (only allocated for new row groups when a statistic file assigns any)
+	unique_ptr<MultiColumnStatsState> multi_column_stats;
 };
 
 } // namespace duckdb

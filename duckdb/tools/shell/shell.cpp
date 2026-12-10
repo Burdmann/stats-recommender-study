@@ -80,6 +80,7 @@
 #include <stdio.h>
 #include <assert.h>
 #include <fstream>
+#include <algorithm>
 #include "duckdb_shell_wrapper.h"
 #include "duckdb/common/box_renderer.hpp"
 #include "duckdb/parser/qualified_name.hpp"
@@ -4789,7 +4790,8 @@ static const char zOptions[] =
     "   -unsigned            allow loading of unsigned extensions\n"
     "   -version             show DuckDB version\n"
     "	-statistic			 select which statistic to use\n"
-    "	-statistic-file		 file containing the mapping from partition to statistic type"
+    "	-statistic-file		 file containing the mapping from partition to statistic type (col may list\n"
+    "	                 several columns separated by ';' for a multi-column statistic)\n"
     "	-log-statistics		 when provided, DuckDB will produce very verose logs about the additional statistics. "
     "Useful for the analyser component";
 static void usage(int showDetail) {
@@ -4872,6 +4874,7 @@ static bool LoadStatisticMapping(const std::string &filename) {
 	}
 
 	decltype(duckdb::StatisticsSet::mapping) mapping;
+	decltype(duckdb::StatisticsSet::multi_column_mapping) multi_column_mapping;
 	idx_t line_number = 1;
 	while (std::getline(input, line)) {
 		line_number++;
@@ -4897,17 +4900,29 @@ static bool LoadStatisticMapping(const std::string &filename) {
 		}
 
 		int rowgroup;
-		int column;
+		// one column, or several separated by ';' for a multi-column statistic (e.g. "3;7")
+		std::vector<unsigned int> columns;
 		int statistic;
 		try {
 			size_t parsed = 0;
 			rowgroup = std::stoi(fields[1], &parsed);
-			if (parsed != fields[1].size()) {
+			if (parsed != fields[1].size() || rowgroup < 0) {
 				throw std::invalid_argument("invalid rowgroup");
 			}
-			column = std::stoi(fields[2], &parsed);
-			if (parsed != fields[2].size()) {
-				throw std::invalid_argument("invalid column");
+			size_t column_start = 0;
+			while (true) {
+				auto column_end = fields[2].find(';', column_start);
+				auto column_field = fields[2].substr(
+				    column_start, column_end == std::string::npos ? std::string::npos : column_end - column_start);
+				int column = std::stoi(column_field, &parsed);
+				if (parsed != column_field.size() || column < 0) {
+					throw std::invalid_argument("invalid column");
+				}
+				columns.push_back(static_cast<unsigned int>(column));
+				if (column_end == std::string::npos) {
+					break;
+				}
+				column_start = column_end + 1;
 			}
 			statistic = std::stoi(fields[3], &parsed);
 			if (parsed != fields[3].size() || statistic < 0 || statistic > MAX_STAT) {
@@ -4918,10 +4933,32 @@ static bool LoadStatisticMapping(const std::string &filename) {
 			            static_cast<unsigned long long>(line_number));
 			return false;
 		}
-		mapping[std::make_tuple(fields[0], rowgroup, column)] = static_cast<duckdb::STATISTIC_TYPE>(statistic);
+		auto type = static_cast<duckdb::STATISTIC_TYPE>(statistic);
+		if (columns.size() == 1) {
+			mapping[std::make_tuple(fields[0], rowgroup, columns[0])] = type;
+			continue;
+		}
+		std::vector<unsigned int> sorted_columns = columns;
+		std::sort(sorted_columns.begin(), sorted_columns.end());
+		if (std::adjacent_find(sorted_columns.begin(), sorted_columns.end()) != sorted_columns.end()) {
+			utf8_printf(stderr, "Error: duplicate column in multi-column statistic at %s:%llu\n", filename.c_str(),
+			            static_cast<unsigned long long>(line_number));
+			return false;
+		}
+		// the same column list (in the same order) assigned twice for a row group: the last one wins
+		auto &specs = multi_column_mapping[fields[0]][static_cast<unsigned int>(rowgroup)];
+		auto existing = std::find_if(specs.begin(), specs.end(), [&](const duckdb::MultiColumnStatisticSpec &spec) {
+			return spec.columns == columns;
+		});
+		if (existing != specs.end()) {
+			existing->type = type;
+		} else {
+			specs.push_back(duckdb::MultiColumnStatisticSpec {columns, type});
+		}
 	}
 
 	duckdb::StatisticsSet::mapping.swap(mapping);
+	duckdb::StatisticsSet::SetMultiColumnMapping(std::move(multi_column_mapping));
 	return true;
 }
 

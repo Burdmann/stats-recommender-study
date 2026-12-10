@@ -540,6 +540,12 @@ public:
 		return stats.get();
 	}
 
+	//! Whether the column was modified (updated, or appended to) after its additional statistics were built
+	bool AdditionalStatsInvalidated() const {
+		lock_guard<mutex> stats_guard(stats_lock);
+		return additional_stats_invalidated;
+	}
+
 protected:
 	//! Append a transient segment
 	void AppendTransientSegment(SegmentLock &l, idx_t start_row);

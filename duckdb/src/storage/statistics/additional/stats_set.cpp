@@ -1,5 +1,6 @@
 #include "duckdb/storage/statistics/additional/stats_set.hpp"
 
+#include <algorithm>
 #include <cctype>
 
 namespace duckdb {
@@ -7,6 +8,58 @@ namespace duckdb {
 STATISTIC_TYPE StatisticsSet::default_type = STATISTIC_TYPE::NONE;
 std::unordered_map<std::tuple<std::string, unsigned int, unsigned int>, STATISTIC_TYPE, StatisticsSetKeyHash>
     StatisticsSet::mapping;
+std::unordered_map<std::string, std::unordered_map<unsigned int, std::vector<MultiColumnStatisticSpec>>>
+    StatisticsSet::multi_column_mapping;
+std::unordered_map<std::string, std::vector<std::vector<unsigned int>>> StatisticsSet::multi_column_sets;
+
+void StatisticsSet::SetMultiColumnMapping(
+    std::unordered_map<std::string, std::unordered_map<unsigned int, std::vector<MultiColumnStatisticSpec>>>
+        new_mapping) {
+	multi_column_mapping = std::move(new_mapping);
+	multi_column_sets.clear();
+	for (auto &table : multi_column_mapping) {
+		auto &sets = multi_column_sets[table.first];
+		for (auto &rowgroup : table.second) {
+			for (auto &spec : rowgroup.second) {
+				if (std::find(sets.begin(), sets.end(), spec.columns) == sets.end()) {
+					sets.push_back(spec.columns);
+				}
+			}
+		}
+	}
+}
+
+const std::vector<MultiColumnStatisticSpec> *StatisticsSet::GetMultiColumnSpecs(const std::string &table_name,
+                                                                               unsigned int rowgroup) {
+	auto table = multi_column_mapping.find(table_name);
+	if (table == multi_column_mapping.end()) {
+		return nullptr;
+	}
+	auto specs = table->second.find(rowgroup);
+	if (specs == table->second.end() || specs->second.empty()) {
+		return nullptr;
+	}
+	return &specs->second;
+}
+
+const std::vector<std::vector<unsigned int>> *StatisticsSet::GetMultiColumnSets(const std::string &table_name) {
+	auto sets = multi_column_sets.find(table_name);
+	if (sets == multi_column_sets.end() || sets->second.empty()) {
+		return nullptr;
+	}
+	return &sets->second;
+}
+
+std::string StatisticsSet::ColumnsToString(const std::vector<unsigned int> &columns) {
+	std::string result;
+	for (auto column : columns) {
+		if (!result.empty()) {
+			result += ';';
+		}
+		result += std::to_string(column);
+	}
+	return result;
+}
 
 static const char *const STATISTIC_TYPE_NAMES[] = {
     "NONE",           "MIN_MAX",          "CLUSTER_SMALL",     "CLUSTER_MEDIUM",      "CLUSTER_LARGE",

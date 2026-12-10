@@ -518,8 +518,16 @@ public:
 		ClusterAdditionalStats<std::string, N> *nstats = (ClusterAdditionalStats<std::string, N> *)stats;
 		if (N == 0)
 			return FilterPropagateResult::NO_PRUNING_POSSIBLE;
-		// TODO: implement
-		return FilterPropagateResult::NO_PRUNING_POSSIBLE;
+		// [start, end] (inclusive) misses a cluster if it ends before the cluster's min or starts after its max.
+		// The comparisons are conservative for truncated bounds, as in Query_inner.
+		for (idx_t i = 0; i < N; i++) {
+			bool before = StringValueComparison(end, nstats->min_values[i]).order < 0;
+			bool after = StringValueComparison(start, nstats->max_values[i]).order > 0;
+			if (!before && !after) {
+				return FilterPropagateResult::NO_PRUNING_POSSIBLE;
+			}
+		}
+		return FilterPropagateResult::FILTER_ALWAYS_FALSE;
 	}
 
 	inline static size_t Size(AdditionalStats<std::string> *stats) {

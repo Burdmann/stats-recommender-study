@@ -17,6 +17,8 @@ struct StatisticSizeInfo {
 	idx_t partition_index;
 	idx_t column_index;
 	idx_t size_bytes;
+	//! For a multi-column statistic: all its columns, e.g. "3;7" (column_index is the first of them). Empty otherwise.
+	std::string columns;
 };
 
 class Util {

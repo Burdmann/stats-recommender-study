@@ -107,11 +107,35 @@ struct StatisticsSetKeyHash {
 	}
 };
 
+//! A statistic built over several columns of one row group. The columns are combined into one order-preserving key
+//! (see MultiColumnKey); their order here is the lexicographic order of that key.
+struct MultiColumnStatisticSpec {
+	std::vector<unsigned int> columns;
+	STATISTIC_TYPE type;
+};
+
 class StatisticsSet {
 public:
 	static STATISTIC_TYPE default_type;
 	static std::unordered_map<std::tuple<std::string, unsigned int, unsigned int>, STATISTIC_TYPE, StatisticsSetKeyHash>
 	    mapping;
+	//! Multi-column statistics from the -statistic-file: table name -> rowgroup -> statistics
+	static std::unordered_map<std::string, std::unordered_map<unsigned int, std::vector<MultiColumnStatisticSpec>>>
+	    multi_column_mapping;
+	//! For every table in multi_column_mapping, the distinct column lists used in any of its row groups
+	static std::unordered_map<std::string, std::vector<std::vector<unsigned int>>> multi_column_sets;
+
+	//! Replaces multi_column_mapping (and recomputes multi_column_sets)
+	static void SetMultiColumnMapping(
+	    std::unordered_map<std::string, std::unordered_map<unsigned int, std::vector<MultiColumnStatisticSpec>>>
+	        new_mapping);
+	//! The multi-column statistics to build for a row group, or nullptr if there are none
+	static const std::vector<MultiColumnStatisticSpec> *GetMultiColumnSpecs(const std::string &table_name,
+	                                                                        unsigned int rowgroup);
+	//! The column lists for which a table needs multi-column keys collected, or nullptr if there are none
+	static const std::vector<std::vector<unsigned int>> *GetMultiColumnSets(const std::string &table_name);
+	//! Formats a column list as in the statistic file, e.g. "3;7"
+	static std::string ColumnsToString(const std::vector<unsigned int> &columns);
 
 	//! Name of a statistic type as used by the `custom_statistic_type` setting (e.g. "MIN_MAX")
 	static const char *TypeToString(STATISTIC_TYPE type);
