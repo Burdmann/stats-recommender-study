@@ -177,3 +177,73 @@ plot_pair experiment_results/github_multi/processed \
   --configuration "SINGLE_BLOOM_1=Single" \
   --configuration "MULTI_BLOOM_1=Pair" \
   --configuration "BOTH_BLOOM_1=Single + pair"
+
+plot_pair experiment_results/correlation/processed \
+  --group "uncorrelated\n(hit)=q1" \
+  --group "uncorrelated\n(miss)=q2" \
+  --group "local correlation\n(hit)=q3" \
+  --group "local correlation\n(miss)=q4" \
+  --group "perfect correlation\n(hit)=q5" \
+  --group "perfect correlation\n(miss)=q6" \
+  --configuration "SINGLE_BLOOM_50=Single" \
+  --configuration "MULTI_BLOOM_50=Pair" \
+  --configuration "BOTH_HALF_BLOOM_50=Pair 50% + single 25% each" \
+  --configuration "BOTH_THIRD_BLOOM_50=Pair + single, 33% each" \
+  --color "SINGLE_BLOOM_50=#CA0000" \
+  --color "MULTI_BLOOM_50=#c5b0d5" \
+  --color "BOTH_HALF_BLOOM_50=#ff7f0e" \
+  --color "BOTH_THIRD_BLOOM_50=#bcbd22"
+
+plot_pair experiment_results/correlation_budget100/processed \
+  --group "uncorrelated\n(hit)=q1" \
+  --group "uncorrelated\n(miss)=q2" \
+  --group "local correlation\n(hit)=q3" \
+  --group "local correlation\n(miss)=q4" \
+  --group "perfect correlation\n(hit)=q5" \
+  --group "perfect correlation\n(miss)=q6" \
+  --configuration "SINGLE_BLOOM_25=Single" \
+  --configuration "MULTI_BLOOM_25=Pair" \
+  --configuration "BOTH_HALF_BLOOM_25=Pair 50% + single 25% each" \
+  --configuration "BOTH_THIRD_BLOOM_25=Pair + single, 33% each" \
+  --color "SINGLE_BLOOM_25=#CA0000" \
+  --color "MULTI_BLOOM_25=#c5b0d5" \
+  --color "BOTH_HALF_BLOOM_25=#ff7f0e" \
+  --color "BOTH_THIRD_BLOOM_25=#bcbd22"
+
+plot_pair experiment_results/correlation_4cases_budget200/processed \
+  --group "uncorrelated\n(hit)=q1" \
+  --group "uncorrelated\n(miss)=q2" \
+  --group "local correlation\n(hit)=q3" \
+  --group "local correlation\n(miss)=q4" \
+  --group "half correlation\n(hit)=q5" \
+  --group "half correlation\n(miss)=q6" \
+  --group "perfect correlation\n(hit)=q7" \
+  --group "perfect correlation\n(miss)=q8" \
+  --configuration "SINGLE_BLOOM_50=Single" \
+  --configuration "MULTI_BLOOM_50=Pair" \
+  --configuration "BOTH_HALF_BLOOM_50=Pair 50% + single 25% each" \
+  --configuration "BOTH_THIRD_BLOOM_50=Pair + single, 33% each" \
+  --color "SINGLE_BLOOM_50=#CA0000" \
+  --color "MULTI_BLOOM_50=#c5b0d5" \
+  --color "BOTH_HALF_BLOOM_50=#ff7f0e" \
+  --color "BOTH_THIRD_BLOOM_50=#bcbd22"
+
+plot_pair experiment_results/correlation_4cases_budget100/processed \
+  --group "uncorrelated\n(hit)=q1" \
+  --group "uncorrelated\n(miss)=q2" \
+  --group "local correlation\n(hit)=q3" \
+  --group "local correlation\n(miss)=q4" \
+  --group "half correlation\n(hit)=q5" \
+  --group "half correlation\n(miss)=q6" \
+  --group "perfect correlation\n(hit)=q7" \
+  --group "perfect correlation\n(miss)=q8" \
+  --configuration "SINGLE_BLOOM_25=Single" \
+  --configuration "MULTI_BLOOM_25=Pair" \
+  --configuration "BOTH_HALF_BLOOM_25=Pair 50% + single 25% each" \
+  --configuration "BOTH_THIRD_BLOOM_25=Pair + single, 33% each" \
+  --color "SINGLE_BLOOM_25=#CA0000" \
+  --color "MULTI_BLOOM_25=#c5b0d5" \
+  --color "BOTH_HALF_BLOOM_25=#ff7f0e" \
+  --color "BOTH_THIRD_BLOOM_25=#bcbd22"
+
+python3 plot_correlation_cardinality.py experiment_results/correlation_cardinality
