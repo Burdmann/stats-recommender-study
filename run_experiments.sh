@@ -25,11 +25,22 @@ mkdir -p $folder/50x
 mkdir -p $folder/200x
 mkdir -p $folder/processed
 
+# progress output: phases, and a counter with timing for every configuration run
+total_runs=29
+run_count=0
+script_start=$SECONDS
+progress() {
+        local elapsed=$((SECONDS - script_start))
+        printf '[%s | +%dh%02dm] %s\n' "$(date +%H:%M:%S)" $((elapsed / 3600)) $((elapsed % 3600 / 60)) "$1"
+}
+
+progress "Analysing statistics (analyser.sh)"
 rm test.db
 ./analyser.sh $folder/analysis $sql_file
 
 scales=(1 10 50 200)
 sizes=("$size1" "$size2" "$size3" "$size4")
+progress "Computing greedy assignments"
 for index in "${!scales[@]}"; do
         scale=${scales[$index]}
         size=${sizes[$index]}
@@ -38,12 +49,18 @@ for index in "${!scales[@]}"; do
 done
 
 run_inner() {
+        run_count=$((run_count + 1))
+        local run_start=$SECONDS
+        progress "Run $run_count/$total_runs: $2"
         mkdir -p profiler/tables
-        $1
+        # query results go to results.txt; they must be identical for every configuration
+        $1 > results.txt
         rm -r $folder/log/$2
         mkdir -p $folder/log/$2
         mv profiler $folder/log/$2
+        mv results.txt $folder/log/$2/results.txt
         rm test.db
+        progress "Run $run_count/$total_runs: $2 finished in $((SECONDS - run_start))s"
 }
 
 run_adaptive() {
@@ -54,46 +71,48 @@ run() {
 }
 
 # # this is just to avoid a cold run, the data from this run is thrown away
+progress "Warm-up run (results discarded)"
 mkdir profiler
 $bin_dir/duckdb -statistic 9 -f $sql_file
 rm test.db
 rm -r profiler
 
 
-# run 1 "1x/cluster"
-# run 9 "1x/bloom"
-# run 10 "1x/nullspace"
-# run 14 "1x/occupancy"
-# run 18 "1x/ngram"
+run 1 "1x/cluster"
+run 9 "1x/bloom"
+run 10 "1x/nullspace"
+run 14 "1x/occupancy"
+run 18 "1x/ngram"
 run_adaptive $folder/1x/assignment_simple.csv "1x/greedy_simple"
 run_adaptive $folder/1x/assignment.csv "1x/greedy"
 
-# run 2 "10x/cluster"
-# run 5 "10x/bloom"
-# run 11 "10x/nullspace"
-# run 15 "10x/occupancy"
-# run 19 "10x/ngram"
+run 2 "10x/cluster"
+run 5 "10x/bloom"
+run 11 "10x/nullspace"
+run 15 "10x/occupancy"
+run 19 "10x/ngram"
 run_adaptive $folder/10x/assignment_simple.csv "10x/greedy_simple"
 run_adaptive $folder/10x/assignment.csv "10x/greedy"
 
-# run 3 "50x/cluster"
-# run 6 "50x/bloom"
-# run 12 "50x/nullspace"
-# run 16 "50x/occupancy"
-# run 20 "50x/ngram"
+run 3 "50x/cluster"
+run 6 "50x/bloom"
+run 12 "50x/nullspace"
+run 16 "50x/occupancy"
+run 20 "50x/ngram"
 run_adaptive $folder/50x/assignment_simple.csv "50x/greedy_simple"
 run_adaptive $folder/50x/assignment.csv "50x/greedy"
 
-# run 4 "200x/cluster"
-# run 7 "200x/bloom"
-# run 13 "200x/nullspace"
-# run 17 "200x/occupancy"
-# run 21 "200x/ngram"
+run 4 "200x/cluster"
+run 7 "200x/bloom"
+run 13 "200x/nullspace"
+run 17 "200x/occupancy"
+run 21 "200x/ngram"
 run_adaptive $folder/200x/assignment_simple.csv "200x/greedy_simple"
 run_adaptive $folder/200x/assignment.csv "200x/greedy"
 
-# run 8 "dictionary/dictionary"
+run 8 "dictionary/dictionary"
 
+progress "Processing profiler output"
 python3 data_processor_profiler.py \
         "$num_tables" "$num_queries" "$num_iterations" \
         MIN_MAX "$folder/log/1x/cluster/profiler" \
@@ -132,4 +151,5 @@ mv contributing_rows.csv $folder/processed/
 mv total_time.csv $folder/processed/
 mv stats_eval_time.csv $folder/processed/
 mv size.csv $folder/processed/
+progress "Done: results in $folder/processed"
 # mv ingestion.csv $folder/processed/
