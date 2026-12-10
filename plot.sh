@@ -247,3 +247,51 @@ plot_pair experiment_results/correlation_4cases_budget100/processed \
   --color "BOTH_THIRD_BLOOM_25=#bcbd22"
 
 python3 plot_correlation_cardinality.py experiment_results/correlation_cardinality
+
+plot_pair experiment_results/github_correlation_perfect_actor_id/processed \
+  --group "uncorrelated\norg_id & payload_size\n(shuffled, hit)=q1" \
+  --group "uncorrelated\n(miss)=q2" \
+  --group "local\npayload_number & org_id\n(hit)=q3" \
+  --group "local\n(miss)=q4" \
+  --group "half\norg_id & payload_size\n(hit)=q5" \
+  --group "half\n(miss)=q6" \
+  --group "near-perfect\nactor_id & payload_repository_id\n(hit)=q7" \
+  --group "near-perfect\n(miss)=q8" \
+  --configuration "SINGLE_BLOOM_50=Single" \
+  --configuration "MULTI_BLOOM_50=Pair" \
+  --configuration "BOTH_HALF_BLOOM_50=Pair 50% + single 25% each" \
+  --color "SINGLE_BLOOM_50=#CA0000" \
+  --color "MULTI_BLOOM_50=#c5b0d5" \
+  --color "BOTH_HALF_BLOOM_50=#ff7f0e"
+
+plot_pair experiment_results/github_correlation_50x/processed \
+  --group "uncorrelated\norg_id & payload_size\n(shuffled, hit)=q1" \
+  --group "uncorrelated\n(miss)=q2" \
+  --group "local\npayload_number & org_id\n(hit)=q3" \
+  --group "local\n(miss)=q4" \
+  --group "half\norg_id & payload_size\n(hit)=q5" \
+  --group "half\n(miss)=q6" \
+  --group "near-perfect\norg_id &\npayload_repository_id\n(hit)=q7" \
+  --group "near-perfect\n(miss)=q8" \
+  --configuration "SINGLE_BLOOM_50=Single" \
+  --configuration "MULTI_BLOOM_50=Pair" \
+  --configuration "BOTH_HALF_BLOOM_50=Pair 50% + single 25% each" \
+  --color "SINGLE_BLOOM_50=#CA0000" \
+  --color "MULTI_BLOOM_50=#c5b0d5" \
+  --color "BOTH_HALF_BLOOM_50=#ff7f0e"
+
+plot_pair experiment_results/github_correlation_25x/processed \
+  --group "uncorrelated\norg_id & payload_size\n(shuffled, hit)=q1" \
+  --group "uncorrelated\n(miss)=q2" \
+  --group "local\npayload_number & org_id\n(hit)=q3" \
+  --group "local\n(miss)=q4" \
+  --group "half\norg_id & payload_size\n(hit)=q5" \
+  --group "half\n(miss)=q6" \
+  --group "near-perfect\norg_id &\npayload_repository_id\n(hit)=q7" \
+  --group "near-perfect\n(miss)=q8" \
+  --configuration "SINGLE_BLOOM_25=Single" \
+  --configuration "MULTI_BLOOM_25=Pair" \
+  --configuration "BOTH_HALF_BLOOM_25=Pair 50% + single 25% each" \
+  --color "SINGLE_BLOOM_25=#CA0000" \
+  --color "MULTI_BLOOM_25=#c5b0d5" \
+  --color "BOTH_HALF_BLOOM_25=#ff7f0e"
