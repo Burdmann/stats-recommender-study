@@ -115,6 +115,6 @@ NOAA/noaa.csv
 AQS
 US_Accidents_March23.csv
 profiler
-assigners/__pycache__/
+__pycache__/
 correlation/data.csv
 gha/github_correlation.csv
