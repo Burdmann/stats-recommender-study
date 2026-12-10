@@ -42,6 +42,18 @@ template <class T>
 using DICTIONARY = DictionaryAdditionalStats<T, 300>;
 template <class T>
 using BLOOM_TINY = BloomAdditionalStats<T, 2, 1, 1>;
+// Blooms with N 64-bit words and one hash function, like BLOOM_MEDIUM (100 words), for comparing single- and
+// multi-column blooms at an equal space budget (halves, quarters and thirds of 200 and 100 words)
+template <class T>
+using BLOOM_W50 = BloomAdditionalStats<T, 50, 1, 1>;
+template <class T>
+using BLOOM_W66 = BloomAdditionalStats<T, 66, 1, 1>;
+template <class T>
+using BLOOM_W200 = BloomAdditionalStats<T, 200, 1, 1>;
+template <class T>
+using BLOOM_W25 = BloomAdditionalStats<T, 25, 1, 1>;
+template <class T>
+using BLOOM_W33 = BloomAdditionalStats<T, 33, 1, 1>;
 template <class T>
 using NULLSPACE_TINY = NullspaceAdditionalStats<T, 2>;
 template <class T>
@@ -71,7 +83,7 @@ template <class T>
 using HASHED_NGRAM_LARGE = typename std::conditional<std::is_same<T, std::string>::value,
                                                      HashedNGramAdditionalStats<T, 3, 400, 3>, NONE<T>>::type;
 
-#define MAX_STAT 21
+#define MAX_STAT 26
 
 enum class STATISTIC_TYPE : int8_t {
 	ERROR = -1,
@@ -96,7 +108,12 @@ enum class STATISTIC_TYPE : int8_t {
 	HASHED_NGRAM_TINY = 18,
 	HASHED_NGRAM_SMALL = 19,
 	HASHED_NGRAM_MEDIUM = 20,
-	HASHED_NGRAM_LARGE = 21
+	HASHED_NGRAM_LARGE = 21,
+	BLOOM_W50 = 22,
+	BLOOM_W66 = 23,
+	BLOOM_W200 = 24,
+	BLOOM_W25 = 25,
+	BLOOM_W33 = 26
 };
 
 struct StatisticsSetKeyHash {
@@ -208,6 +225,21 @@ public:
 		case STATISTIC_TYPE::BLOOM_TINY:
 			res = new BLOOM_TINY<T>(data);
 			break;
+		case STATISTIC_TYPE::BLOOM_W50:
+			res = new BLOOM_W50<T>(data);
+			break;
+		case STATISTIC_TYPE::BLOOM_W66:
+			res = new BLOOM_W66<T>(data);
+			break;
+		case STATISTIC_TYPE::BLOOM_W200:
+			res = new BLOOM_W200<T>(data);
+			break;
+		case STATISTIC_TYPE::BLOOM_W25:
+			res = new BLOOM_W25<T>(data);
+			break;
+		case STATISTIC_TYPE::BLOOM_W33:
+			res = new BLOOM_W33<T>(data);
+			break;
 		case STATISTIC_TYPE::NULLSPACE_TINY:
 			res = new NULLSPACE_TINY<T>(data);
 			break;
@@ -287,6 +319,16 @@ public:
 			return DICTIONARY<T>::Query(stats, comparison_type, constant);
 		case STATISTIC_TYPE::BLOOM_TINY:
 			return BLOOM_TINY<T>::Query(stats, comparison_type, constant);
+		case STATISTIC_TYPE::BLOOM_W50:
+			return BLOOM_W50<T>::Query(stats, comparison_type, constant);
+		case STATISTIC_TYPE::BLOOM_W66:
+			return BLOOM_W66<T>::Query(stats, comparison_type, constant);
+		case STATISTIC_TYPE::BLOOM_W200:
+			return BLOOM_W200<T>::Query(stats, comparison_type, constant);
+		case STATISTIC_TYPE::BLOOM_W25:
+			return BLOOM_W25<T>::Query(stats, comparison_type, constant);
+		case STATISTIC_TYPE::BLOOM_W33:
+			return BLOOM_W33<T>::Query(stats, comparison_type, constant);
 		case STATISTIC_TYPE::NULLSPACE_TINY:
 			return NULLSPACE_TINY<T>::Query(stats, comparison_type, constant);
 		case STATISTIC_TYPE::NULLSPACE_SMALL:
@@ -340,6 +382,16 @@ public:
 			return DICTIONARY<T>::QueryRange(stats, start, end);
 		case STATISTIC_TYPE::BLOOM_TINY:
 			return BLOOM_TINY<T>::QueryRange(stats, start, end);
+		case STATISTIC_TYPE::BLOOM_W50:
+			return BLOOM_W50<T>::QueryRange(stats, start, end);
+		case STATISTIC_TYPE::BLOOM_W66:
+			return BLOOM_W66<T>::QueryRange(stats, start, end);
+		case STATISTIC_TYPE::BLOOM_W200:
+			return BLOOM_W200<T>::QueryRange(stats, start, end);
+		case STATISTIC_TYPE::BLOOM_W25:
+			return BLOOM_W25<T>::QueryRange(stats, start, end);
+		case STATISTIC_TYPE::BLOOM_W33:
+			return BLOOM_W33<T>::QueryRange(stats, start, end);
 		case STATISTIC_TYPE::NULLSPACE_TINY:
 			return NULLSPACE_TINY<T>::QueryRange(stats, start, end);
 		case STATISTIC_TYPE::NULLSPACE_SMALL:
@@ -393,6 +445,16 @@ public:
 			return DICTIONARY<T>::Size(stats);
 		case STATISTIC_TYPE::BLOOM_TINY:
 			return BLOOM_TINY<T>::Size(stats);
+		case STATISTIC_TYPE::BLOOM_W50:
+			return BLOOM_W50<T>::Size(stats);
+		case STATISTIC_TYPE::BLOOM_W66:
+			return BLOOM_W66<T>::Size(stats);
+		case STATISTIC_TYPE::BLOOM_W200:
+			return BLOOM_W200<T>::Size(stats);
+		case STATISTIC_TYPE::BLOOM_W25:
+			return BLOOM_W25<T>::Size(stats);
+		case STATISTIC_TYPE::BLOOM_W33:
+			return BLOOM_W33<T>::Size(stats);
 		case STATISTIC_TYPE::NULLSPACE_TINY:
 			return NULLSPACE_TINY<T>::Size(stats);
 		case STATISTIC_TYPE::NULLSPACE_SMALL:
@@ -446,6 +508,16 @@ public:
 			return DICTIONARY<T>::GetStaticName();
 		case STATISTIC_TYPE::BLOOM_TINY:
 			return BLOOM_TINY<T>::GetStaticName();
+		case STATISTIC_TYPE::BLOOM_W50:
+			return BLOOM_W50<T>::GetStaticName();
+		case STATISTIC_TYPE::BLOOM_W66:
+			return BLOOM_W66<T>::GetStaticName();
+		case STATISTIC_TYPE::BLOOM_W200:
+			return BLOOM_W200<T>::GetStaticName();
+		case STATISTIC_TYPE::BLOOM_W25:
+			return BLOOM_W25<T>::GetStaticName();
+		case STATISTIC_TYPE::BLOOM_W33:
+			return BLOOM_W33<T>::GetStaticName();
 		case STATISTIC_TYPE::NULLSPACE_TINY:
 			return NULLSPACE_TINY<T>::GetStaticName();
 		case STATISTIC_TYPE::NULLSPACE_SMALL:
