@@ -16,10 +16,10 @@
 #include "duckdb/common/operator/comparison_operators.hpp"
 #include "duckdb/storage/statistics/base_statistics.hpp"
 #include "duckdb/common/enums/expression_type.hpp"
+#include "duckdb/common/bit_utils.hpp"
 
 namespace duckdb {
 
-#define CLUSTER_MAX_STRING_MINMAX_SIZE 8
 
 template <class T>
 struct ClusterValueTraits {
@@ -341,61 +341,167 @@ public:
 	}
 };
 
-struct data_array {
-public:
-	duckdb::data_t data[CLUSTER_MAX_STRING_MINMAX_SIZE];
-	idx_t size;
+//! Bytes of bound data per string cluster. Together with the lengths below a cluster takes 32 bytes, as before.
+#define CLUSTER_STRING_BOUND_BYTES 22
+
+//! The bounds of one string cluster. The prefix that min and max share is stored once, followed by the next bytes of
+//! min and then of max. Each bound therefore keeps at least CLUSTER_STRING_BOUND_BYTES / 2 bytes, and more when min and
+//! max share a prefix. Bounds longer than what is stored are truncated; comparisons against them are conservative.
+//! Aligned to 8 bytes like the previous layout, so the size of the statistic is unchanged (8 + 32 * N bytes).
+struct alignas(8) StringClusterBounds {
+	duckdb::data_t data[CLUSTER_STRING_BOUND_BYTES];
+	//! Bytes at the start of data shared by min and max
+	uint8_t shared;
+	//! Bytes of min stored after the shared prefix (the bytes of max follow them)
+	uint8_t min_stored;
+	//! Full lengths of min and max
+	uint32_t min_size;
+	uint32_t max_size;
 };
+static_assert(sizeof(StringClusterBounds) == 32, "a string cluster should take 32 bytes");
 
 template <unsigned int N>
 class ClusterAdditionalStats<std::string, N> : public AdditionalStats<std::string> {
 private:
-	data_array min_values[N];
-	data_array max_values[N];
+	StringClusterBounds bounds[N];
 	struct StringComparisonResult {
 		int order;
 		bool exact;
 	};
-	static bool ConstantExactRange(std::string min, std::string max, std::string constant) {
-		return Equals::Operation(constant, min) && Equals::Operation(constant, max);
-	}
-	static bool ConstantValueInRange(std::string min, std::string max, std::string constant) {
-		return !(LessThan::Operation(constant, min) || GreaterThan::Operation(constant, max));
-	}
-	static inline unsigned long long StringToLong(const std::string str) {
-		unsigned long long res = 0;
-		const char *data = str.data();
-		for (int i = 0; i < str.size(); i++) {
-			res <<= 7;
-			res += data[i];
-		}
-		return res;
+
+	static idx_t MaxStored(const StringClusterBounds &bound) {
+		return MinValue<idx_t>(bound.max_size - bound.shared, CLUSTER_STRING_BOUND_BYTES - bound.shared - bound.min_stored);
 	}
 
-	static StringComparisonResult StringValueComparison(const std::string &value, const data_array &bound) {
-		idx_t bound_prefix_size = MinValue(bound.size, (idx_t)CLUSTER_MAX_STRING_MINMAX_SIZE);
-		idx_t compare_size = MinValue(MinValue(value.size(), bound_prefix_size), (idx_t)CLUSTER_MAX_STRING_MINMAX_SIZE);
-		int comparison = compare_size == 0 ? 0 : memcmp(value.data(), bound.data, compare_size);
+	static void SetBounds(StringClusterBounds &bound, const std::string &min, const std::string &max) {
+		idx_t shared = 0;
+		idx_t shared_limit = MinValue<idx_t>(MinValue(min.size(), max.size()), CLUSTER_STRING_BOUND_BYTES);
+		while (shared < shared_limit && min[shared] == max[shared]) {
+			shared++;
+		}
+		// split the remaining bytes between min and max; a bound that needs less leaves the rest to the other
+		idx_t remaining = CLUSTER_STRING_BOUND_BYTES - shared;
+		idx_t min_needed = min.size() - shared;
+		idx_t max_needed = max.size() - shared;
+		idx_t min_stored = MinValue(min_needed, MaxValue(remaining / 2, remaining - MinValue(max_needed, remaining)));
+		idx_t max_stored = MinValue(max_needed, remaining - min_stored);
+
+		memset(bound.data, 0, CLUSTER_STRING_BOUND_BYTES);
+		memcpy(bound.data, min.data(), shared);
+		memcpy(bound.data + shared, min.data() + shared, min_stored);
+		memcpy(bound.data + shared + min_stored, max.data() + shared, max_stored);
+		bound.shared = static_cast<uint8_t>(shared);
+		bound.min_stored = static_cast<uint8_t>(min_stored);
+		// strings are limited to 4 GB (string_t has a 32-bit length)
+		bound.min_size = static_cast<uint32_t>(min.size());
+		bound.max_size = static_cast<uint32_t>(max.size());
+	}
+
+	//! Compares value with the min (or max) of a cluster. exact is false if the bound is truncated and the order could
+	//! not be determined; the order is then 0.
+	static StringComparisonResult Compare(const std::string &value, const StringClusterBounds &bound, bool is_max) {
+		idx_t own_offset = is_max ? bound.shared + bound.min_stored : bound.shared;
+		idx_t own_stored = is_max ? MaxStored(bound) : bound.min_stored;
+		idx_t stored = bound.shared + own_stored;
+		idx_t size = is_max ? bound.max_size : bound.min_size;
+
+		// compare with the stored prefix: first the shared bytes, then this bound's own bytes
+		int comparison = 0;
+		idx_t shared_compare = MinValue<idx_t>(value.size(), bound.shared);
+		if (shared_compare > 0) {
+			comparison = memcmp(value.data(), bound.data, shared_compare);
+		}
+		if (comparison == 0 && value.size() > bound.shared) {
+			idx_t own_compare = MinValue<idx_t>(value.size() - bound.shared, own_stored);
+			if (own_compare > 0) {
+				comparison = memcmp(value.data() + bound.shared, bound.data + own_offset, own_compare);
+			}
+		}
 		if (comparison != 0) {
 			return StringComparisonResult {comparison < 0 ? -1 : 1, true};
 		}
-		if (bound.size <= CLUSTER_MAX_STRING_MINMAX_SIZE) {
-			if (value.size() < bound.size) {
+		// value and the stored prefix agree on their common length
+		if (stored == size) {
+			// the bound is stored completely
+			if (value.size() < size) {
 				return StringComparisonResult {-1, true};
 			}
-			return StringComparisonResult {value.size() > bound.size ? 1 : 0, true};
+			return StringComparisonResult {value.size() > size ? 1 : 0, true};
 		}
-		return StringComparisonResult {value.size() <= CLUSTER_MAX_STRING_MINMAX_SIZE ? -1 : 0,
-		                               value.size() <= CLUSTER_MAX_STRING_MINMAX_SIZE};
+		// the bound is truncated: a value that ends within the stored prefix is a proper prefix of it
+		if (value.size() <= stored) {
+			return StringComparisonResult {-1, true};
+		}
+		return StringComparisonResult {0, false};
 	}
 
-	static void ConstructValue(const_data_ptr_t data, idx_t size, data_array &target) {
-		idx_t value_size = size > CLUSTER_MAX_STRING_MINMAX_SIZE ? CLUSTER_MAX_STRING_MINMAX_SIZE : size;
-		memcpy(target.data, data, value_size);
-		for (idx_t i = value_size; i < CLUSTER_MAX_STRING_MINMAX_SIZE; i++) {
-			target.data[i] = '\0';
+	//! The distance between two sorted strings x <= y, reading each as a base-256 fraction in [0, 1):
+	//! byte i is worth 256^-(i+1). The gap is mantissa * 256^-(exponent+8), with the mantissa normalised (top byte
+	//! non-zero), so a larger gap has a smaller exponent, then a larger mantissa. Shorter strings are padded with 0x00.
+	struct StringGap {
+		idx_t exponent;
+		uint64_t mantissa;
+		bool zero;
+		int index;
+	};
+
+	static uint64_t LoadBigEndian(const std::string &str, idx_t offset) {
+		uint64_t result = 0;
+		for (idx_t i = 0; i < 8; i++) {
+			result <<= 8;
+			if (offset + i < str.size()) {
+				result |= static_cast<unsigned char>(str[offset + i]);
+			}
 		}
-		target.size = size;
+		return result;
+	}
+
+	static StringGap ComputeGap(const std::string &x, const std::string &y, int index) {
+		idx_t common = 0;
+		idx_t limit = MinValue(x.size(), y.size());
+		while (common < limit && x[common] == y[common]) {
+			common++;
+		}
+		// difference of the 16 bytes after the common prefix (y >= x, so it does not underflow); 16 rather than 8
+		// bytes keep the precision when a borrow cancels leading bytes (e.g. "a\xFF\xFF..." and "b\x00\x00...")
+		uint64_t x_high = LoadBigEndian(x, common), x_low = LoadBigEndian(x, common + 8);
+		uint64_t y_high = LoadBigEndian(y, common), y_low = LoadBigEndian(y, common + 8);
+		uint64_t low = y_low - x_low;
+		uint64_t high = y_high - x_high - (y_low < x_low ? 1 : 0);
+
+		StringGap gap {0, 0, false, index};
+		idx_t zero_bytes;
+		if (high != 0) {
+			zero_bytes = CountZeros<uint64_t>::Leading(high) / 8;
+		} else if (low != 0) {
+			zero_bytes = 8 + CountZeros<uint64_t>::Leading(low) / 8;
+		} else {
+			gap.zero = true;
+			return gap;
+		}
+		gap.exponent = common + zero_bytes;
+		if (zero_bytes == 0) {
+			gap.mantissa = high;
+		} else if (zero_bytes < 8) {
+			gap.mantissa = (high << (8 * zero_bytes)) | (low >> (64 - 8 * zero_bytes));
+		} else {
+			gap.mantissa = low << (8 * (zero_bytes - 8));
+		}
+		return gap;
+	}
+
+	//! Orders gaps from largest to smallest (zero gaps last)
+	static bool LargerGap(const StringGap &left, const StringGap &right) {
+		if (left.zero != right.zero) {
+			return right.zero;
+		}
+		if (left.exponent != right.exponent) {
+			return left.exponent < right.exponent;
+		}
+		if (left.mantissa != right.mantissa) {
+			return left.mantissa > right.mantissa;
+		}
+		return left.index > right.index;
 	}
 
 public:
@@ -414,10 +520,9 @@ public:
 			return;
 		int size = data.size();
 		if (size == 0) {
-			data_array empty_value {};
+			std::string empty;
 			for (idx_t i = 0; i < N; i++) {
-				nstats->min_values[i] = empty_value;
-				nstats->max_values[i] = empty_value;
+				SetBounds(nstats->bounds[i], empty, empty);
 			}
 			return;
 		}
@@ -426,50 +531,41 @@ public:
 		std::sort(data.begin(), data.end());
 
 		// compute gap sizes
-		std::vector<std::pair<unsigned long long, int>>
-		    gaps; // first element of each pair stores the gap, second is the index
+		std::vector<StringGap> gaps;
 		for (int i = 0; i < size - 1; i++) {
-			gaps.push_back({StringToLong(data[i + 1]) - StringToLong(data[i]), i});
+			gaps.push_back(ComputeGap(data[i], data[i + 1], i));
 		}
 
 		// select the k largest gaps
 		std::vector<int> idxs;
-		std::sort(gaps.begin(), gaps.end(), std::greater<std::pair<unsigned long long, int>>());
+		std::sort(gaps.begin(), gaps.end(), LargerGap);
 
 		for (int i = 0; i < std::min((unsigned long)gaps.size(), (unsigned long)(N - 1)); i++) {
-			if (gaps[i].first == 0)
+			if (gaps[i].zero)
 				break;
-			idxs.push_back(gaps[i].second);
+			idxs.push_back(gaps[i].index);
 		}
 
 		// save min/max ranges defined by those gaps in nstats
 		std::sort(idxs.begin(), idxs.end());
-		data_array start;
-		data_array next;
-		ConstructValue(const_data_ptr_cast(data[0].data()), data[0].size(), start);
+		int start = 0;
 		for (int idx : idxs) {
-			nstats->min_values[cluster_count] = start;
-			ConstructValue(const_data_ptr_cast(data[idx].data()), data[idx].size(), next);
-			nstats->max_values[cluster_count] = next;
-			ConstructValue(const_data_ptr_cast(data[idx + 1].data()), data[idx + 1].size(), start);
+			SetBounds(nstats->bounds[cluster_count], data[start], data[idx]);
+			start = idx + 1;
 			cluster_count++;
 		}
-
-		nstats->min_values[cluster_count] = start;
-		ConstructValue(const_data_ptr_cast(data.back().data()), data.back().size(), next);
-		nstats->max_values[cluster_count] = next;
+		SetBounds(nstats->bounds[cluster_count], data[start], data.back());
 		cluster_count++;
 		while (cluster_count < N) {
-			nstats->min_values[cluster_count] = nstats->min_values[cluster_count - 1];
-			nstats->max_values[cluster_count] = nstats->max_values[cluster_count - 1];
+			nstats->bounds[cluster_count] = nstats->bounds[cluster_count - 1];
 			cluster_count++;
 		}
 	}
 
-	inline static FilterPropagateResult Query_inner(const data_array &min_value, const data_array &max_value,
-	                                                ExpressionType &comparison_type, const std::string &constant) {
-		auto min_comp = StringValueComparison(constant, min_value);
-		auto max_comp = StringValueComparison(constant, max_value);
+	inline static FilterPropagateResult Query_inner(const StringClusterBounds &bound, ExpressionType &comparison_type,
+	                                                const std::string &constant) {
+		auto min_comp = Compare(constant, bound, false);
+		auto max_comp = Compare(constant, bound, true);
 		switch (comparison_type) {
 		case ExpressionType::COMPARE_EQUAL:
 		case ExpressionType::COMPARE_NOT_DISTINCT_FROM:
@@ -503,8 +599,7 @@ public:
 			return FilterPropagateResult::NO_PRUNING_POSSIBLE;
 
 		for (idx_t i = 0; i < N; i++) {
-			FilterPropagateResult result =
-			    Query_inner(nstats->min_values[i], nstats->max_values[i], comparison_type, constant);
+			FilterPropagateResult result = Query_inner(nstats->bounds[i], comparison_type, constant);
 			if (result == FilterPropagateResult::FILTER_ALWAYS_TRUE) {
 				return FilterPropagateResult::NO_PRUNING_POSSIBLE;
 			} else if (result == FilterPropagateResult::NO_PRUNING_POSSIBLE)
@@ -521,8 +616,8 @@ public:
 		// [start, end] (inclusive) misses a cluster if it ends before the cluster's min or starts after its max.
 		// The comparisons are conservative for truncated bounds, as in Query_inner.
 		for (idx_t i = 0; i < N; i++) {
-			bool before = StringValueComparison(end, nstats->min_values[i]).order < 0;
-			bool after = StringValueComparison(start, nstats->max_values[i]).order > 0;
+			bool before = Compare(end, nstats->bounds[i], false).order < 0;
+			bool after = Compare(start, nstats->bounds[i], true).order > 0;
 			if (!before && !after) {
 				return FilterPropagateResult::NO_PRUNING_POSSIBLE;
 			}
