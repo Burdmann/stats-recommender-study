@@ -473,9 +473,10 @@ FilterPushdownResult FilterCombiner::TryPushdownLikeFilter(TableFilterSet &table
 	auto like_expression = expr.Copy();
 	ReplaceWithBoundReference(like_expression);
 	auto expression_filter = make_uniq<ExpressionFilter>(std::move(like_expression));
-	table_filters.PushFilter(column_index, make_uniq<OptionalFilter>(std::move(expression_filter)));
 	if (!like_string.empty() && (like_string[0] == '%' || like_string[0] == '_')) {
-		//! If the like starts with a special character we have no fixed prefix so nothing to pushdown
+		//! If the like starts with a special character we have no fixed prefix so nothing to pushdown. The generic
+		//! expression pushdown then pushes the whole LIKE into the scan.
+		table_filters.PushFilter(column_index, make_uniq<OptionalFilter>(std::move(expression_filter)));
 		return FilterPushdownResult::NO_PUSHDOWN;
 	}
 	string prefix;
@@ -501,6 +502,10 @@ FilterPushdownResult FilterCombiner::TryPushdownLikeFilter(TableFilterSet &table
 	auto upper_bound = make_uniq<ConstantFilter>(ExpressionType::COMPARE_LESSTHAN, Value(prefix));
 	table_filters.PushFilter(column_index, std::move(lower_bound));
 	table_filters.PushFilter(column_index, std::move(upper_bound));
+	//! The LIKE itself is evaluated in the scan too (not as an optional filter), after the prefix bounds so it only
+	//! runs on rows within them. The scan then only returns qualifying rows, which the "rows in qualifying
+	//! partitions" metric relies on. It also stays in the filter above the scan.
+	table_filters.PushFilter(column_index, std::move(expression_filter));
 	return FilterPushdownResult::PUSHED_DOWN_PARTIALLY;
 }
 
