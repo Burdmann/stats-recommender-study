@@ -1,6 +1,7 @@
 """Summarise a run_multi_column.sh run: rows scanned and latency per query group,
 statistic size per configuration, and whether all configurations return the same results.
-Usage: python3 multi_column/summary.py <log folder> <config>..."""
+Usage: [SQL_FILE=<queries>] python3 multi_column/summary.py <log folder> <config>...
+SQL_FILE defaults to sql_queries_github_multi.sql."""
 import filecmp
 import json
 import os
@@ -10,7 +11,7 @@ from collections import defaultdict
 
 log, configs = sys.argv[1], sys.argv[2:]
 groups = {}
-with open("sql_queries_github_multi.sql") as f:
+with open(os.environ.get("SQL_FILE", "sql_queries_github_multi.sql")) as f:
     for line in f:
         m = re.match(r"-- (q\d+): (.*)", line)
         if m:
@@ -38,18 +39,19 @@ for c in configs:
     size[c] = total
 
 avg = lambda l: sum(l) / len(l) if l else float("nan")
+w = max(14, max(len(c) for c in configs) + 2)
 print("average rows scanned per query")
-print(f"{'group':40}" + "".join(f"{c:>14}" for c in configs))
+print(f"{'group':40}" + "".join(f"{c:>{w}}" for c in configs))
 for q, name in groups.items():
-    print(f"{q + ' ' + name:40}" + "".join(f"{avg(scanned[c][q]):14.0f}" for c in configs))
+    print(f"{q + ' ' + name:40}" + "".join(f"{avg(scanned[c][q]):{w}.0f}" for c in configs))
 print("\naverage latency per query (ms)")
-print(f"{'group':40}" + "".join(f"{c:>14}" for c in configs))
+print(f"{'group':40}" + "".join(f"{c:>{w}}" for c in configs))
 for q, name in groups.items():
-    print(f"{q + ' ' + name:40}" + "".join(f"{1000 * avg(latency[c][q]):14.2f}" for c in configs))
+    print(f"{q + ' ' + name:40}" + "".join(f"{1000 * avg(latency[c][q]):{w}.2f}" for c in configs))
 print("\nstatistics size (bytes)")
 for c in configs:
-    print(f"  {c:14} {size[c]}")
+    print(f"  {c:{w}} {size[c]}")
 print("\nresults identical to", configs[0])
 for c in configs[1:]:
     same = filecmp.cmp(f"{log}/{configs[0]}/results.txt", f"{log}/{c}/results.txt", shallow=False)
-    print(f"  {c:14} {'yes' if same else 'NO'}")
+    print(f"  {c:{w}} {'yes' if same else 'NO'}")
