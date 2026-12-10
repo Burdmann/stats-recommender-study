@@ -83,28 +83,28 @@ plot_pair experiment_results/github/processed \
   --group "string queries=q29" \
   --configuration "MIN_MAX=Min/max" \
   --configuration "BLOOM_1=Bloom filter" \
-  --configuration "GREEDY_1=Greedy" \
   --configuration "NULLSPACE_1=Nullspace" \
   --configuration "OCCUPANCY_1=Occupancy" \
   --configuration "NGRAM_1=N-Gram" \
+  --configuration "GREEDY_1=Greedy" \
   --configuration "CLUSTER_10=Min/max clusters" \
   --configuration "BLOOM_10=Bloom filter" \
-  --configuration "GREEDY_10=Greedy" \
   --configuration "NULLSPACE_10=Nullspace" \
   --configuration "OCCUPANCY_10=Occupancy" \
   --configuration "NGRAM_10=N-Gram" \
+  --configuration "GREEDY_10=Greedy" \
   --configuration "CLUSTER_50=Min/max clusters" \
   --configuration "BLOOM_50=Bloom filter" \
-  --configuration "GREEDY_50=Greedy" \
   --configuration "NULLSPACE_50=Nullspace" \
   --configuration "OCCUPANCY_50=Occupancy" \
   --configuration "NGRAM_50=N-Gram" \
+  --configuration "GREEDY_50=Greedy" \
   --configuration "CLUSTER_200=Min/max clusters" \
   --configuration "BLOOM_200=Bloom filter" \
-  --configuration "GREEDY_200=Greedy" \
   --configuration "NULLSPACE_200=Nullspace" \
   --configuration "OCCUPANCY_200=Occupancy" \
   --configuration "NGRAM_200=N-Gram" \
+  --configuration "GREEDY_200=Greedy" \
   --configuration "DICTIONARY=Dictionary"
 
 # plot_pair experiment_results/github/processed \
@@ -166,6 +166,7 @@ plot_pair experiment_results/github/processed \
 #   --configuration "OCCUPANCY_50=Occupancy" \
 #   --configuration "NULLSPACE_200=Nullspace" \
 #   --configuration "OCCUPANCY_200=Occupancy"
+
 plot_pair experiment_results/github_multi/processed \
   --group "actor_id & repo_id\n(hit)=q1" \
   --group "actor_id & repo_id\n(miss)=q2" \
@@ -173,7 +174,6 @@ plot_pair experiment_results/github_multi/processed \
   --group "repo_id & org_id\n(miss)=q4" \
   --group "type & actor_login\n(hit)=q5" \
   --group "type & actor_login\n(miss)=q6" \
-  --configuration "NONE_1=None" \
   --configuration "SINGLE_BLOOM_1=Single" \
   --configuration "MULTI_BLOOM_1=Pair" \
   --configuration "BOTH_BLOOM_1=Single + pair"
