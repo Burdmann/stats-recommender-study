@@ -1,0 +1,138 @@
+# name: test/sql/storage/additional_stats/table_level_additional_stats.test
+# description: Additional statistics describe one row group, so they must never prune at the table level.
+# group: [additional_stats]
+
+# BaseStatistics::Merge keeps the first non-NULL additional_stats pointer it sees. If that pointer reached the
+# table-level statistics, the optimizer's StatisticsPropagator would evaluate filters for the whole table against
+# row group 0's statistic and could drop the scan. Every table below has 2 row groups: row group 0 holds 0..122879
+# and row group 1 holds 1000000.., and the queried values exist only in row group 1, which row group 0's statistic
+# excludes for every statistic type.
+
+load __TEST_DIR__/table_level_additional_stats.db
+
+# One thread keeps each row group's values contiguous, so row group 0 cannot contain the queried values.
+statement ok
+SET threads = 1;
+
+foreach stat_type MIN_MAX CLUSTER_SMALL CLUSTER_LARGE BLOOM_TINY BLOOM_LARGE DICTIONARY NULLSPACE_TINY NULLSPACE_LARGE OCCUPANCY_TINY OCCUPANCY_LARGE
+
+statement ok
+SET custom_statistic_type = '${stat_type}';
+
+# Single CREATE TABLE AS
+statement ok
+CREATE OR REPLACE TABLE ctas AS
+SELECT CASE WHEN i < 122880 THEN i ELSE i + 1000000 END AS v FROM range(245760) r(i);
+
+query II
+SELECT count(*), sum(v) FROM ctas WHERE v = 1122880;
+----
+1	1122880
+
+query I
+SELECT count(*) FROM ctas WHERE v BETWEEN 1122880 AND 1122889;
+----
+10
+
+# One INSERT per row group
+statement ok
+CREATE OR REPLACE TABLE inserts (v BIGINT);
+
+statement ok
+INSERT INTO inserts SELECT i FROM range(122880) r(i);
+
+statement ok
+INSERT INTO inserts SELECT i + 1000000 FROM range(122880) r(i);
+
+query I
+SELECT count(*) FROM inserts WHERE v = 1000005;
+----
+1
+
+# An UPDATE merges the updated row group's statistics into the table statistics
+statement ok
+UPDATE inserts SET v = 2000000 WHERE v = 1000005;
+
+query I
+SELECT count(*) FROM inserts WHERE v = 2000000;
+----
+1
+
+# A checkpoint merges the checkpointed row-group statistics into the table statistics
+statement ok
+CHECKPOINT;
+
+query I
+SELECT count(*) FROM ctas WHERE v = 1122880;
+----
+1
+
+query I
+SELECT count(*) FROM inserts WHERE v = 1000006;
+----
+1
+
+# DETACH/ATTACH in the same process deserializes the table statistics while the old row-group statistics may still be live
+statement ok
+ATTACH '__TEST_DIR__/table_level_additional_stats_attach.db' AS att;
+
+statement ok
+CREATE OR REPLACE TABLE att.t AS
+SELECT CASE WHEN i < 122880 THEN i ELSE i + 1000000 END AS v FROM range(245760) r(i);
+
+statement ok
+CHECKPOINT att;
+
+statement ok
+DETACH att;
+
+statement ok
+ATTACH '__TEST_DIR__/table_level_additional_stats_attach.db' AS att;
+
+query I
+SELECT count(*) FROM att.t WHERE v = 1122880;
+----
+1
+
+statement ok
+DETACH att;
+
+endloop
+
+# Statistics loaded from disk after a restart
+restart
+
+statement ok
+SET threads = 1;
+
+query I
+SELECT count(*) FROM ctas WHERE v = 1122880;
+----
+1
+
+query I
+SELECT count(*) FROM inserts WHERE v = 2000000;
+----
+1
+
+# LIKE and contains filters query the n-gram statistics through ExpressionFilter::CheckStatistics
+foreach stat_type HASHED_NGRAM_TINY HASHED_NGRAM_LARGE
+
+statement ok
+SET custom_statistic_type = '${stat_type}';
+
+statement ok
+CREATE OR REPLACE TABLE strings AS
+SELECT CASE WHEN i < 122880 THEN 'aaa' || i ELSE 'zzz' || i END AS v FROM range(245760) r(i);
+
+query I
+SELECT count(*) FROM strings WHERE v LIKE '%zzz200000%';
+----
+1
+
+query I
+SELECT count(*) FROM strings WHERE contains(v, 'zzz200000');
+----
+1
+
+endloop
