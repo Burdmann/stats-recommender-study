@@ -71,13 +71,21 @@ FilterPropagateResult ConjunctionAndFilter::CheckStatistics(BaseStatistics &stat
 	// the AND filter is true if ALL of the children is true
 	D_ASSERT(!child_filters.empty());
 	auto result = FilterPropagateResult::FILTER_ALWAYS_TRUE;
+	bool false_or_null = false;
 	for (auto &filter : child_filters) {
 		auto prune_result = filter->CheckStatistics(stats);
 		if (prune_result == FilterPropagateResult::FILTER_ALWAYS_FALSE) {
 			return FilterPropagateResult::FILTER_ALWAYS_FALSE;
+		} else if (prune_result == FilterPropagateResult::FILTER_FALSE_OR_NULL) {
+			// this child is false or NULL for every row, so the AND is never true either. Child filters on a
+			// nullable column report this instead of FILTER_ALWAYS_FALSE (see ConstantFilter/ExpressionFilter).
+			false_or_null = true;
 		} else if (prune_result != result) {
 			result = FilterPropagateResult::NO_PRUNING_POSSIBLE;
 		}
+	}
+	if (false_or_null) {
+		return FilterPropagateResult::FILTER_FALSE_OR_NULL;
 	}
 	return result;
 }
