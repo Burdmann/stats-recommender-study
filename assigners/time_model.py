@@ -2,10 +2,12 @@
 
 The expected time a statistic s contributes on one (table, rowgroup, col) partition is
 
-    benefit(s) = pruning_power(s) * avg_time_saved_per_pruned_partition
-               - num_evaluations(s) * avg_eval_time(s)
+    benefit(s) = time_saved(s) - num_evaluations(s) * avg_eval_time(s)
 
 i.e. the scan time saved by the partitions it prunes, minus the time spent evaluating it.
+time_saved(s) sums, over every query in which s pruned the partition, that query's measured
+scan time per scanned partition (the time_saved_ns column), so pruning for an expensive query
+is worth more than pruning for a cheap one.
 The improvement of s over another statistic on the same partition is the difference of
 their benefits. All times are in nanoseconds.
 
@@ -23,21 +25,18 @@ def load_options(final_csv, timing_json):
     """Returns {(table_name, rowgroup, col): {statistic: (size, benefit_ns)}}."""
     with open(timing_json) as f:
         timing = json.load(f)
-    time_saved_per_pruned = timing["avg_time_saved_per_pruned_partition_ns"]
-    if time_saved_per_pruned is None:
-        sys.exit(f"{timing_json} has no scan time measurements (no partition was scanned)")
     eval_time = {s["statistic"]: s["avg_eval_time_ns"] or 0.0 for s in timing["statistics"]}
 
     options = defaultdict(dict)
     with open(final_csv, newline="") as f:
         reader = csv.DictReader(f)
-        if "num_evaluations" not in reader.fieldnames:
-            sys.exit(f"{final_csv} has no num_evaluations column; regenerate it with analyser_processor.py")
+        for column in ("num_evaluations", "time_saved_ns"):
+            if column not in reader.fieldnames:
+                sys.exit(f"{final_csv} has no {column} column; regenerate it with analyser_processor.py")
         for row in reader:
             key = (row["table_name"], int(row["rowgroup"]), int(row["col"]))
             statistic = int(row["statistic"])
-            benefit = (int(row["pruning_power"]) * time_saved_per_pruned
-                       - int(row["num_evaluations"]) * eval_time[statistic])
+            benefit = float(row["time_saved_ns"]) - int(row["num_evaluations"]) * eval_time[statistic]
             options[key][statistic] = (int(row["size"]), benefit)
 
     for key, stats in options.items():
