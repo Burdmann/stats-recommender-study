@@ -18,7 +18,6 @@ from plot_colors import (
     parse_color_overrides,
 )
 from plot_time_breakdown import (
-    SIZE_GROUPS,
     configuration_groups,
     parse_configurations,
     parse_query_groups,
@@ -284,7 +283,7 @@ def main():
     plot_queries = [name for name, _ in query_groups]
 
     groups = configuration_groups(selected_configurations)
-    for size in SIZE_GROUPS:
+    for size in groups:
         if not groups[size]:
             continue
         output_path = plot_configuration_group(

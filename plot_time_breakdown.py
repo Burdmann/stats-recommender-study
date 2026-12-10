@@ -21,7 +21,6 @@ from plot_colors import (
 )
 
 
-SIZE_GROUPS = ("1", "10", "50", "200")
 UNIT_TO_MILLISECONDS = {"s": 1000.0, "ms": 1.0, "us": 0.001, "µs": 0.001}
 
 
@@ -74,13 +73,14 @@ def read_timings(path: Path, parser: argparse.ArgumentParser):
 
 
 def configuration_groups(configurations):
+    """size scale -> configurations ending in _<scale>, in increasing scale order (the run_experiments.sh scales
+    1, 10, 50 and 200 always come first; others, such as 25, are added as they occur)"""
     groups = {"1": ["MIN_MAX"], "10": [], "50": [], "200": []}
     for configuration in configurations:
-        match = re.search(r"_(1|10|50|200)$", configuration)
+        match = re.search(r"_(\d+)$", configuration)
         if match:
-            groups[match.group(1)].append(configuration)
-    return {size: [name for name in names if name in configurations]
-            for size, names in groups.items()}
+            groups.setdefault(match.group(1), []).append(configuration)
+    return {size: [name for name in groups[size] if name in configurations] for size in sorted(groups, key=int)}
 
 
 def parse_query_groups(group_specs, available_queries, parser):
@@ -359,7 +359,7 @@ def main():
     plot_queries = [name for name, _ in query_groups]
 
     groups = configuration_groups(selected_configurations)
-    for size in SIZE_GROUPS:
+    for size in groups:
         if not groups[size]:
             continue
         output_path = plot_configuration_group(
