@@ -14,6 +14,8 @@ from plot_colors import (
     APPROACH_COLORS,
     add_color_argument,
     color_for,
+    is_presented_before,
+    PRESENTED_BEFORE_LINESTYLE,
     parse_color_overrides,
 )
 from plot_time_breakdown import (
@@ -183,6 +185,11 @@ def plot_group(
             selectivities,
             [series[value][configuration] for value in selectivities],
             color=color_for(configuration, color_overrides, APPROACH_COLORS),
+            linestyle=(
+                PRESENTED_BEFORE_LINESTYLE
+                if is_presented_before(configuration)
+                else "-"
+            ),
             marker="o",
             linewidth=1.8,
             markersize=5,
@@ -194,7 +201,7 @@ def plot_group(
             selectivities,
             [lower_bound[value] for value in selectivities],
             color="#222222",
-            linestyle="--",
+            linestyle=":",
             marker="D",
             linewidth=1.6,
             markersize=5,

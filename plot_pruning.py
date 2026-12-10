@@ -9,11 +9,16 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
 
 from plot_colors import (
     APPROACH_COLORS,
     add_color_argument,
+    add_presented_before_argument,
+    draw_bars,
+    is_presented_before,
+    legend_patch,
+    presented_before_legend_entry,
+    PRESENTED_BEFORE_LABEL,
     color_for,
     parse_color_overrides,
 )
@@ -108,6 +113,7 @@ def plot_configuration_group(
     query_cardinalities,
     output_dir,
     color_overrides,
+    presented_before=None,
 ):
     if not configurations:
         return None
@@ -121,19 +127,23 @@ def plot_configuration_group(
         configuration: color_for(configuration, color_overrides, APPROACH_COLORS)
         for configuration in configurations
     }
+    configuration_presented = {
+        configuration: is_presented_before(configuration, presented_before)
+        for configuration in configurations
+    }
 
     for index, configuration in enumerate(configurations):
         offsets = [
             position + (index - (len(configurations) - 1) / 2) * bar_width
             for position in query_positions
         ]
-        axis.bar(
+        draw_bars(
+            axis,
             offsets,
             [pruning_values[query][configuration] for query in queries],
+            configuration_colors[configuration],
+            configuration_presented[configuration],
             width=bar_width * 0.9,
-            color=configuration_colors[configuration],
-            edgecolor="#333333",
-            linewidth=0.35,
         )
 
     axis.scatter(
@@ -171,13 +181,17 @@ def plot_configuration_group(
     axis.set_axisbelow(True)
 
     legend_handles = [
-        Patch(
-            facecolor=configuration_colors[configuration],
-            edgecolor="#333333",
-            label=configuration_labels[configuration],
+        legend_patch(
+            configuration_colors[configuration],
+            configuration_labels[configuration],
+            configuration_presented[configuration],
         )
-        for index, configuration in enumerate(configurations)
+        for configuration in configurations
     ]
+    legend_labels = [configuration_labels[configuration] for configuration in configurations]
+    if any(configuration_presented.values()):
+        legend_handles.append(presented_before_legend_entry())
+        legend_labels.append(PRESENTED_BEFORE_LABEL)
     legend_handles.append(
         Line2D(
             [0],
@@ -190,6 +204,7 @@ def plot_configuration_group(
             label="Minimum possible",
         )
     )
+    legend_labels.append("Minimum possible")
     legend_handles.append(
         Line2D(
             [0],
@@ -202,8 +217,10 @@ def plot_configuration_group(
             label="Average query cardinality",
         )
     )
+    legend_labels.append("Average query cardinality")
     figure.legend(
         handles=legend_handles,
+        labels=legend_labels,
         loc="upper center",
         bbox_to_anchor=(0.5, 0.99),
         ncol=min(len(legend_handles), 5),
@@ -251,6 +268,7 @@ def main():
         ),
     )
     add_color_argument(parser)
+    add_presented_before_argument(parser)
     args = parser.parse_args()
 
     pruning_values, configurations = read_values(args.folder / "pruning.csv", parser)
@@ -272,6 +290,10 @@ def main():
         args.configuration, configurations, parser
     )
     color_overrides = parse_color_overrides(args.color, configurations, parser)
+    presented_before = (
+        None if args.presented_before is None
+        else set(args.presented_before) - {"NONE"}
+    )
     query_groups = parse_query_groups(args.group, list(pruning_values), parser)
     grouped_pruning, grouped_lower_bounds, grouped_cardinalities = aggregate_query_groups(
         query_groups,
@@ -297,6 +319,7 @@ def main():
             grouped_cardinalities,
             args.folder,
             color_overrides,
+            presented_before,
         )
         print(f"Saved {output_path}")
 
@@ -317,6 +340,7 @@ def main():
             grouped_cardinalities,
             args.folder,
             color_overrides,
+            presented_before,
         )
         print(f"Saved {output_path}")
 

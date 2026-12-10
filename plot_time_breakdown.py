@@ -16,6 +16,12 @@ from matplotlib.patches import Patch
 from plot_colors import (
     APPROACH_COLORS,
     add_color_argument,
+    add_presented_before_argument,
+    draw_bars,
+    is_presented_before,
+    legend_patch,
+    presented_before_legend_entry,
+    PRESENTED_BEFORE_LABEL,
     color_for,
     parse_color_overrides,
 )
@@ -191,6 +197,7 @@ def plot_configuration_group(
     unit,
     output_dir,
     color_overrides,
+    presented_before=None,
 ):
     if not configurations:
         return None
@@ -203,6 +210,10 @@ def plot_configuration_group(
     figure, axis = plt.subplots(figsize=(figure_width, 7))
     configuration_colors = {
         configuration: color_for(configuration, color_overrides, APPROACH_COLORS)
+        for configuration in configurations
+    }
+    configuration_presented = {
+        configuration: is_presented_before(configuration, presented_before)
         for configuration in configurations
     }
 
@@ -223,22 +234,23 @@ def plot_configuration_group(
             remainder_values.append(total_value - stats_value)
 
         color = configuration_colors[configuration]
-        axis.bar(
+        presented = configuration_presented[configuration]
+        draw_bars(
+            axis,
             offsets,
             [value * to_milliseconds for value in remainder_values],
+            color,
+            presented,
             width=bar_width * 0.9,
-            color=color,
-            edgecolor="#333333",
-            linewidth=0.35,
         )
-        axis.bar(
+        draw_bars(
+            axis,
             offsets,
             [value * to_milliseconds for value in stats_values],
+            lighten_color(color),
+            presented,
             width=bar_width * 0.9,
             bottom=[value * to_milliseconds for value in remainder_values],
-            color=lighten_color(color),
-            edgecolor="#333333",
-            linewidth=0.35,
         )
 
     axis.set_xticks(query_positions)
@@ -257,31 +269,42 @@ def plot_configuration_group(
     axis.grid(axis="y", alpha=0.25)
     axis.set_axisbelow(True)
 
+    configuration_handles = [
+        legend_patch(
+            configuration_colors[configuration],
+            configuration_labels[configuration],
+            configuration_presented[configuration],
+        )
+        for configuration in configurations
+    ]
+    configuration_legend_labels = [
+        configuration_labels[configuration] for configuration in configurations
+    ]
     figure.legend(
-        handles=[
-            Patch(
-                facecolor=configuration_colors[configuration],
-                edgecolor="#333333",
-                label=configuration_labels[configuration],
-            )
-            for index, configuration in enumerate(configurations)
-        ],
+        handles=configuration_handles,
+        labels=configuration_legend_labels,
         title="Configuration",
         loc="upper center",
         bbox_to_anchor=(0.25, 0.99),
-        ncol=min(len(configurations), 4),
+        ncol=2 if len(configurations) <= 4 else 4,
         fontsize=12,
         title_fontsize=13,
     )
+    component_handles = [
+        Patch(facecolor="#666666", label="Other query time (darker shade)"),
+        Patch(facecolor="#D9D9D9", label="Statistics evaluation (lighter shade)"),
+    ]
+    component_labels = [handle.get_label() for handle in component_handles]
+    if any(configuration_presented.values()):
+        component_handles.append(presented_before_legend_entry())
+        component_labels.append(PRESENTED_BEFORE_LABEL)
     figure.legend(
-        handles=[
-            Patch(facecolor="#666666", label="Other query time (darker shade)"),
-            Patch(facecolor="#D9D9D9", label="Statistics evaluation (lighter shade)"),
-        ],
+        handles=component_handles,
+        labels=component_labels,
         title="Time component",
         loc="upper center",
         bbox_to_anchor=(0.75, 0.99),
-        ncol=2,
+        ncol=len(component_handles) - 1,
         fontsize=12,
         title_fontsize=13,
     )
@@ -326,6 +349,7 @@ def main():
         ),
     )
     add_color_argument(parser)
+    add_presented_before_argument(parser)
     args = parser.parse_args()
 
     total_times, configurations, total_unit = read_timings(
@@ -348,6 +372,10 @@ def main():
         args.configuration, configurations, parser
     )
     color_overrides = parse_color_overrides(args.color, configurations, parser)
+    presented_before = (
+        None if args.presented_before is None
+        else set(args.presented_before) - {"NONE"}
+    )
 
     query_groups = parse_query_groups(args.group, list(total_times), parser)
     try:
@@ -373,6 +401,7 @@ def main():
             total_unit,
             args.folder,
             color_overrides,
+            presented_before,
         )
         print(f"Saved {output_path}")
 
@@ -392,6 +421,7 @@ def main():
             total_unit,
             args.folder,
             color_overrides,
+            presented_before,
         )
         print(f"Saved {output_path}")
 
