@@ -91,11 +91,13 @@ def miss(a, b):
 
 out = setup[:]
 q = 0
+groups = []  # NAME=QUERY lines of the .groups file next to SQL_OUT
 for a, b in PAIRS:
     for kind, gen in (("hit", hit), ("miss", miss)):
         q += 1
         print(f"q{q}: {a} & {b} ({kind})", file=sys.stderr)
         out.append(f"-- q{q}: {a} & {b} ({kind})")
+        groups.append(f"{a} & {b}\\n({kind})=q{q}")
         for i in range(count):
             va, vb = gen(a, b)
             out.append(f"PRAGMA profiling_output='profiler/q{q}.{i}.json';")
@@ -103,6 +105,9 @@ for a, b in PAIRS:
 out += ["", "DROP TABLE github;"]
 with open(SQL_OUT, "w") as f:
     f.write("\n".join(out) + "\n")
+with open(SQL_OUT.removesuffix(".sql") + ".groups", "w") as f:
+    f.write("# Query groups for the plots (plot_experiment.py), written by query_gen/github_multi_gen.py: one group\n"
+            "# per line, NAME=QUERY,QUERY; \\n in a name breaks the line.\n" + "\n".join(groups) + "\n")
 
 single_cols = sorted({COLUMNS.index(c) for p in PAIRS for c in p})
 multi_cols = [";".join(str(COLUMNS.index(c)) for c in p) for p in PAIRS]

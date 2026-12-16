@@ -48,6 +48,9 @@ DIR = "correlation"
 SQL_OUT = "sql_queries_correlation.sql"
 TABLE = "correlation"
 CASES = ["unc", "local", "half", "perfect"]
+# case -> name in the plots
+CASE_NAMES = {"unc": "uncorrelated", "local": "local correlation", "half": "half correlation",
+              "perfect": "perfect correlation"}
 PAIRS = [(f"{c}_a", f"{c}_b") for c in CASES]
 COLUMNS = [col for pair in PAIRS for col in pair]
 
@@ -125,6 +128,7 @@ out = ["SET threads TO 1;",
        "PRAGMA enable_profiling='json';",
        ""]
 q = 0
+groups = []  # NAME=QUERY lines of the .groups file next to SQL_OUT
 for a, b in PAIRS:
     pairs = data[a] * C + data[b]
     candidates = miss_candidates(a, b)
@@ -137,6 +141,7 @@ for a, b in PAIRS:
             out.append(f"-- skipped q{q}: {a} & {b} ({kind}), every pair sharing a row group occurs")
             continue
         out.append(f"-- q{q}: {a} & {b} ({kind})")
+        groups.append(f"{CASE_NAMES[a[:-len('_a')]]}\\n({kind})=q{q}")
         for i in range(count):
             if kind == "hit":
                 va, vb = hit(a, b)
@@ -147,6 +152,9 @@ for a, b in PAIRS:
 out += ["", f"DROP TABLE {TABLE};"]
 with open(SQL_OUT, "w") as f:
     f.write("\n".join(out) + "\n")
+with open(SQL_OUT.removesuffix(".sql") + ".groups", "w") as f:
+    f.write("# Query groups for the plots (plot_experiment.py), written by generate_correlation.py: one group per\n"
+            "# line, NAME=QUERY,QUERY; \\n in a name breaks the line.\n" + "\n".join(groups) + "\n")
 
 header = "table_name,rowgroup,col,statistic"
 single_cols = range(len(COLUMNS))

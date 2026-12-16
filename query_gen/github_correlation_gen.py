@@ -35,6 +35,8 @@ ROW_GROUP_SIZE = 8192
 BLOOM_BY_WORDS = {4: 27, 8: 28, 16: 29, 25: 25, 33: 26, 50: 22, 66: 23, 100: 6, 200: 24}  # words -> statistic id
 BUDGETS = [200, 100, 16]
 # case -> (a, b) as columns of the github table; b of unc is payload_size shuffled within each row group
+# case -> name in the plots
+CASE_NAMES = {"unc": "uncorrelated", "local": "local", "half": "half", "perfect": "near-perfect"}
 PAIRS = {
     "unc": ("org_id", "payload_size"),
     "local": ("payload_number", "org_id"),
@@ -100,6 +102,19 @@ out = ["SET threads TO 1;",
        "PRAGMA enable_profiling='json';",
        ""]
 q = 0
+groups = []  # NAME=QUERY lines of the .groups file next to SQL_OUT
+
+
+def group_name(case, kind):
+    """Plot label: the case, for a hit also the github columns (broken after & when long), and the kind."""
+    if kind == "miss":
+        return f"{CASE_NAMES[case]}\\n(miss)"
+    columns = " & ".join(PAIRS[case])
+    if len(columns) > 25:
+        columns = columns.replace(" & ", " &\\n")
+    return f"{CASE_NAMES[case]}\\n{columns}\\n({'shuffled, hit' if case == 'unc' else 'hit'})"
+
+
 for case, (a, b) in PAIRS.items():
     a, b = f"{case}_{a}", f"{case}_{b}"
     rows = con.execute(f"SELECT rg, {a}, {b} FROM t WHERE {a} IS NOT NULL AND {b} IS NOT NULL").fetchall()
@@ -116,6 +131,7 @@ for case, (a, b) in PAIRS.items():
     for kind in ("hit", "miss"):
         q += 1
         out.append(f"-- q{q}: {a} & {b} ({kind})")
+        groups.append(f"{group_name(case, kind)}=q{q}")
         for i in range(count):
             if kind == "hit":
                 va, vb = random.choice(rows)[1:]
@@ -132,6 +148,9 @@ for case, (a, b) in PAIRS.items():
 out += ["", f"DROP TABLE {TABLE};"]
 with open(SQL_OUT, "w") as f:
     f.write("\n".join(out) + "\n")
+with open(SQL_OUT.removesuffix(".sql") + ".groups", "w") as f:
+    f.write("# Query groups for the plots (plot_experiment.py), written by query_gen/github_correlation_gen.py: one\n"
+            "# group per line, NAME=QUERY,QUERY; \\n in a name breaks the line.\n" + "\n".join(groups) + "\n")
 
 header = "table_name,rowgroup,col,statistic"
 single_cols = range(len(columns))

@@ -1,0 +1,14 @@
+# Query groups for the plots of run_experiments.sh (plot_experiment.sh): one group per line, NAME=QUERY,QUERY.
+# \n in a name breaks the line. Queries not listed are left out of the plots.
+temporal\nrange query=q1
+range query=q9
+point query\n(low NDV)=q7,q8
+point query\n(medium NDV)=q2,q3
+point query\n(high NDV)=q5,q6
+point queries\nmulti-column=q4,q16,q17,q19,q21
+open-ended\nranges=q10,q11
+temporal range\n+ point query=q12,q13,q14,q15,q18
+temporal range\n+ muliple point queries=q20
+unclusted range\n+ point query=q22,q23,q24
+range + range=q25
+range\n+ open-ended range=q26

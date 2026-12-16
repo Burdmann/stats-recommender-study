@@ -44,4 +44,6 @@ python3 data_processor_profiler.py 1 6 50 \
         MULTI_BLOOM_1 "$folder/log/multi_bloom/profiler" \
         BOTH_BLOOM_1 "$folder/log/both_bloom/profiler"
 mv pruning.csv scan_cardinality.csv contributing_rows.csv total_time.csv stats_eval_time.csv size.csv $folder/processed/
-progress "Done: results in $folder/processed"
+progress "Plotting (plot_experiment.py, query groups from ${sql_file%.sql}.groups)"
+python3 plot_experiment.py $folder $sql_file
+progress "Done: results and plots in $folder/processed"

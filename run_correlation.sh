@@ -57,4 +57,6 @@ for config in "${configs[@]}"; do
 done
 python3 data_processor_profiler.py 1 $(grep -c "^-- q" $sql_file) 50 "${profiler_args[@]}"
 mv pruning.csv scan_cardinality.csv contributing_rows.csv total_time.csv stats_eval_time.csv size.csv $folder/processed/
-progress "Done: results in $folder/processed"
+progress "Plotting (plot_experiment.py, query groups from ${sql_file%.sql}.groups)"
+python3 plot_experiment.py $folder $sql_file
+progress "Done: results and plots in $folder/processed"

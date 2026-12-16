@@ -1,0 +1,10 @@
+# Query groups for the plots (plot_experiment.py), written by generate_correlation.py: one group per
+# line, NAME=QUERY,QUERY; \n in a name breaks the line.
+uncorrelated\n(hit)=q1
+uncorrelated\n(miss)=q2
+local correlation\n(hit)=q3
+local correlation\n(miss)=q4
+half correlation\n(hit)=q5
+half correlation\n(miss)=q6
+perfect correlation\n(hit)=q7
+perfect correlation\n(miss)=q8

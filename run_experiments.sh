@@ -169,5 +169,7 @@ mv contributing_rows.csv $folder/processed/
 mv total_time.csv $folder/processed/
 mv stats_eval_time.csv $folder/processed/
 mv size.csv $folder/processed/
-progress "Done: results in $folder/processed"
+progress "Plotting (plot_experiment.py, query groups from ${sql_file%.sql}.groups)"
+python3 plot_experiment.py $folder $sql_file
+progress "Done: results and plots in $folder/processed"
 # mv ingestion.csv $folder/processed/

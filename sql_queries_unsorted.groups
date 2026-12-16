@@ -1,0 +1,3 @@
+# Query groups for the plots of run_experiments.sh (plot_experiment.sh): one group per line, NAME=QUERY,QUERY.
+# \n in a name breaks the line. Queries not listed are left out of the plots.
+point query=q1
