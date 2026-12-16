@@ -35,21 +35,26 @@ run() {
 }
 
 run "$bin_dir/duckdb -statistic 0 -f $sql_file" none
-run "$bin_dir/duckdb -statistic-file $stats/single_bloom.csv -f $sql_file" single_bloom
-run "$bin_dir/duckdb -statistic-file $stats/multi_bloom.csv -f $sql_file" multi_bloom
-run "$bin_dir/duckdb -statistic-file $stats/both_half_bloom.csv -f $sql_file" both_half_bloom
-run "$bin_dir/duckdb -statistic-file $stats/both_third_bloom.csv -f $sql_file" both_third_bloom
+# a budget can lack a configuration (no 5-word bloom for thirds of 16 words): run only the files that exist
+configs=()
+for config in single_bloom multi_bloom both_half_bloom both_third_bloom; do
+        if [ -f "$stats/$config.csv" ]; then
+                configs+=("$config")
+                run "$bin_dir/duckdb -statistic-file $stats/$config.csv -f $sql_file" $config
+        else
+                progress "Skipping $config: no $stats/$config.csv"
+        fi
+done
 
 progress "Summary"
-SQL_FILE=$sql_file python3 multi_column/summary.py $folder/log none single_bloom multi_bloom both_half_bloom both_third_bloom | tee $folder/summary.txt
+SQL_FILE=$sql_file python3 multi_column/summary.py $folder/log none "${configs[@]}" | tee $folder/summary.txt
 
 progress "Processing profiler output"
 mkdir -p $folder/processed
-python3 data_processor_profiler.py 1 $(grep -c "^-- q" $sql_file) 50 \
-        NONE_$scale "$folder/log/none/profiler" \
-        SINGLE_BLOOM_$scale "$folder/log/single_bloom/profiler" \
-        MULTI_BLOOM_$scale "$folder/log/multi_bloom/profiler" \
-        BOTH_HALF_BLOOM_$scale "$folder/log/both_half_bloom/profiler" \
-        BOTH_THIRD_BLOOM_$scale "$folder/log/both_third_bloom/profiler"
+profiler_args=(NONE_$scale "$folder/log/none/profiler")
+for config in "${configs[@]}"; do
+        profiler_args+=("${config^^}_$scale" "$folder/log/$config/profiler")
+done
+python3 data_processor_profiler.py 1 $(grep -c "^-- q" $sql_file) 50 "${profiler_args[@]}"
 mv pruning.csv scan_cardinality.csv contributing_rows.csv total_time.csv stats_eval_time.csv size.csv $folder/processed/
 progress "Done: results in $folder/processed"

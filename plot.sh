@@ -296,6 +296,23 @@ plot_pair experiment_results/github_correlation_25x/processed \
   --color "MULTI_BLOOM_25=#c5b0d5" \
   --color "BOTH_HALF_BLOOM_25=#ff7f0e"
 
+# 16 words per pair: small enough that each configuration wins some queries
+plot_pair experiment_results/github_correlation_4x/processed \
+  --group "uncorrelated\norg_id & payload_size\n(shuffled, hit)=q1" \
+  --group "uncorrelated\n(miss)=q2" \
+  --group "local\npayload_number & org_id\n(hit)=q3" \
+  --group "local\n(miss)=q4" \
+  --group "half\norg_id & payload_size\n(hit)=q5" \
+  --group "half\n(miss)=q6" \
+  --group "near-perfect\norg_id &\npayload_repository_id\n(hit)=q7" \
+  --group "near-perfect\n(miss)=q8" \
+  --configuration "SINGLE_BLOOM_4=Single" \
+  --configuration "MULTI_BLOOM_4=Pair" \
+  --configuration "BOTH_HALF_BLOOM_4=Pair 50% + single 25% each" \
+  --color "SINGLE_BLOOM_4=#CA0000" \
+  --color "MULTI_BLOOM_4=#c5b0d5" \
+  --color "BOTH_HALF_BLOOM_4=#ff7f0e"
+
 # greedy with the time-based cost model vs the old cost function (pruning power per byte)
 plot_pair experiment_results/github_pruning_greedy/processed \
   --group "temporal\nrange query=q1,q2,q3" \

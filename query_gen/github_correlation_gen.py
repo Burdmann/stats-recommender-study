@@ -32,8 +32,8 @@ SQL_OUT = "sql_queries_github_correlation.sql"
 STAT_DIR = "github_correlation"
 TABLE = "github_correlation"
 ROW_GROUP_SIZE = 8192
-BLOOM_BY_WORDS = {25: 25, 33: 26, 50: 22, 66: 23, 100: 6, 200: 24}  # words -> statistic id
-BUDGETS = [200, 100]
+BLOOM_BY_WORDS = {4: 27, 8: 28, 16: 29, 25: 25, 33: 26, 50: 22, 66: 23, 100: 6, 200: 24}  # words -> statistic id
+BUDGETS = [200, 100, 16]
 # case -> (a, b) as columns of the github table; b of unc is payload_size shuffled within each row group
 PAIRS = {
     "unc": ("org_id", "payload_size"),
@@ -144,12 +144,20 @@ def stats(cols, statistic):
 
 for budget in BUDGETS:
     bloom = lambda words: BLOOM_BY_WORDS[words]
-    configs = {
-        "single_bloom": stats(single_cols, bloom(budget // 2)),
-        "multi_bloom": stats(multi_cols, bloom(budget)),
-        "both_half_bloom": stats(single_cols, bloom(budget // 4)) + stats(multi_cols, bloom(budget // 2)),
-        "both_third_bloom": stats(single_cols, bloom(budget // 3)) + stats(multi_cols, bloom(budget // 3)),
+    sizes = {  # config -> (words per single-column bloom, words per pair bloom); 0 = none
+        "single_bloom": (budget // 2, 0),
+        "multi_bloom": (0, budget),
+        "both_half_bloom": (budget // 4, budget // 2),
+        "both_third_bloom": (budget // 3, budget // 3),
     }
+    configs = {}
+    for name, (single_words, pair_words) in sizes.items():
+        if any(w and w not in BLOOM_BY_WORDS for w in (single_words, pair_words)):
+            # e.g. thirds of 16 words: no 5-word bloom exists
+            print(f"  budget {budget}: skipping {name}, no bloom of {single_words}/{pair_words} words", file=sys.stderr)
+            continue
+        configs[name] = ((stats(single_cols, bloom(single_words)) if single_words else [])
+                         + (stats(multi_cols, bloom(pair_words)) if pair_words else []))
     os.makedirs(f"{STAT_DIR}/budget_{budget}", exist_ok=True)
     for name, rows in configs.items():
         with open(f"{STAT_DIR}/budget_{budget}/{name}.csv", "w") as f:

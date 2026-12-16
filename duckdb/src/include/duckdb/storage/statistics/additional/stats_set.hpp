@@ -43,7 +43,7 @@ using DICTIONARY = DictionaryAdditionalStats<T, 300>;
 template <class T>
 using BLOOM_TINY = BloomAdditionalStats<T, 2, 1, 1>;
 // Blooms with N 64-bit words and one hash function, like BLOOM_MEDIUM (100 words), for comparing single- and
-// multi-column blooms at an equal space budget (halves, quarters and thirds of 200 and 100 words)
+// multi-column blooms at an equal space budget (halves, quarters and thirds of 200, 100 and 16 words)
 template <class T>
 using BLOOM_W50 = BloomAdditionalStats<T, 50, 1, 1>;
 template <class T>
@@ -54,6 +54,13 @@ template <class T>
 using BLOOM_W25 = BloomAdditionalStats<T, 25, 1, 1>;
 template <class T>
 using BLOOM_W33 = BloomAdditionalStats<T, 33, 1, 1>;
+// quarter, half and whole of a 16-word budget
+template <class T>
+using BLOOM_W4 = BloomAdditionalStats<T, 4, 1, 1>;
+template <class T>
+using BLOOM_W8 = BloomAdditionalStats<T, 8, 1, 1>;
+template <class T>
+using BLOOM_W16 = BloomAdditionalStats<T, 16, 1, 1>;
 template <class T>
 using NULLSPACE_TINY = NullspaceAdditionalStats<T, 2>;
 template <class T>
@@ -83,7 +90,7 @@ template <class T>
 using HASHED_NGRAM_LARGE = typename std::conditional<std::is_same<T, std::string>::value,
                                                      HashedNGramAdditionalStats<T, 3, 400, 3>, NONE<T>>::type;
 
-#define MAX_STAT 26
+#define MAX_STAT 29
 
 enum class STATISTIC_TYPE : int8_t {
 	ERROR = -1,
@@ -113,7 +120,10 @@ enum class STATISTIC_TYPE : int8_t {
 	BLOOM_W66 = 23,
 	BLOOM_W200 = 24,
 	BLOOM_W25 = 25,
-	BLOOM_W33 = 26
+	BLOOM_W33 = 26,
+	BLOOM_W4 = 27,
+	BLOOM_W8 = 28,
+	BLOOM_W16 = 29
 };
 
 struct StatisticsSetKeyHash {
@@ -240,6 +250,15 @@ public:
 		case STATISTIC_TYPE::BLOOM_W33:
 			res = new BLOOM_W33<T>(data);
 			break;
+		case STATISTIC_TYPE::BLOOM_W4:
+			res = new BLOOM_W4<T>(data);
+			break;
+		case STATISTIC_TYPE::BLOOM_W8:
+			res = new BLOOM_W8<T>(data);
+			break;
+		case STATISTIC_TYPE::BLOOM_W16:
+			res = new BLOOM_W16<T>(data);
+			break;
 		case STATISTIC_TYPE::NULLSPACE_TINY:
 			res = new NULLSPACE_TINY<T>(data);
 			break;
@@ -329,6 +348,12 @@ public:
 			return BLOOM_W25<T>::Query(stats, comparison_type, constant);
 		case STATISTIC_TYPE::BLOOM_W33:
 			return BLOOM_W33<T>::Query(stats, comparison_type, constant);
+		case STATISTIC_TYPE::BLOOM_W4:
+			return BLOOM_W4<T>::Query(stats, comparison_type, constant);
+		case STATISTIC_TYPE::BLOOM_W8:
+			return BLOOM_W8<T>::Query(stats, comparison_type, constant);
+		case STATISTIC_TYPE::BLOOM_W16:
+			return BLOOM_W16<T>::Query(stats, comparison_type, constant);
 		case STATISTIC_TYPE::NULLSPACE_TINY:
 			return NULLSPACE_TINY<T>::Query(stats, comparison_type, constant);
 		case STATISTIC_TYPE::NULLSPACE_SMALL:
@@ -392,6 +417,12 @@ public:
 			return BLOOM_W25<T>::QueryRange(stats, start, end);
 		case STATISTIC_TYPE::BLOOM_W33:
 			return BLOOM_W33<T>::QueryRange(stats, start, end);
+		case STATISTIC_TYPE::BLOOM_W4:
+			return BLOOM_W4<T>::QueryRange(stats, start, end);
+		case STATISTIC_TYPE::BLOOM_W8:
+			return BLOOM_W8<T>::QueryRange(stats, start, end);
+		case STATISTIC_TYPE::BLOOM_W16:
+			return BLOOM_W16<T>::QueryRange(stats, start, end);
 		case STATISTIC_TYPE::NULLSPACE_TINY:
 			return NULLSPACE_TINY<T>::QueryRange(stats, start, end);
 		case STATISTIC_TYPE::NULLSPACE_SMALL:
@@ -455,6 +486,12 @@ public:
 			return BLOOM_W25<T>::Size(stats);
 		case STATISTIC_TYPE::BLOOM_W33:
 			return BLOOM_W33<T>::Size(stats);
+		case STATISTIC_TYPE::BLOOM_W4:
+			return BLOOM_W4<T>::Size(stats);
+		case STATISTIC_TYPE::BLOOM_W8:
+			return BLOOM_W8<T>::Size(stats);
+		case STATISTIC_TYPE::BLOOM_W16:
+			return BLOOM_W16<T>::Size(stats);
 		case STATISTIC_TYPE::NULLSPACE_TINY:
 			return NULLSPACE_TINY<T>::Size(stats);
 		case STATISTIC_TYPE::NULLSPACE_SMALL:
@@ -518,6 +555,12 @@ public:
 			return BLOOM_W25<T>::GetStaticName();
 		case STATISTIC_TYPE::BLOOM_W33:
 			return BLOOM_W33<T>::GetStaticName();
+		case STATISTIC_TYPE::BLOOM_W4:
+			return BLOOM_W4<T>::GetStaticName();
+		case STATISTIC_TYPE::BLOOM_W8:
+			return BLOOM_W8<T>::GetStaticName();
+		case STATISTIC_TYPE::BLOOM_W16:
+			return BLOOM_W16<T>::GetStaticName();
 		case STATISTIC_TYPE::NULLSPACE_TINY:
 			return NULLSPACE_TINY<T>::GetStaticName();
 		case STATISTIC_TYPE::NULLSPACE_SMALL:
