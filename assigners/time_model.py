@@ -16,6 +16,10 @@ i.e. the scan time saved by pruning, minus the time spent evaluating the statist
 an upper bound: the analysis evaluates every filter, while a real scan stops at the first column that prunes.
 All times are in nanoseconds.
 
+A multi-column (pair) statistic is a slot of its own, keyed by its columns as in statistic files ("3;7"; single
+columns are ints). It overlaps with the statistics of its columns like any other column does, which the coverage
+handles. Not having a pair statistic costs nothing, so a pair slot gets a NONE option of size 0.
+
 Inputs are the final.csv, timing.json and coverage.csv produced by analyser_processor.py.
 """
 import csv
@@ -23,10 +27,23 @@ import heapq
 import itertools
 import json
 import os
+import re
 import sys
 from collections import defaultdict
 
 NONE_STATISTIC = 0
+# a col:statistic entry of a coverage signature; col is e.g. 3, or 3;7 for a multi-column statistic. Entries are
+# separated by spaces (older analyses used ';', which this also reads, as they have no multi-column statistics)
+SIGNATURE_ENTRY = re.compile(r"(\d+(?:;\d+)*):(\d+)")
+
+
+def is_multi_column(col):
+    return isinstance(col, str) and ";" in col
+
+
+def slot(col):
+    """The key of a final.csv or signature column: an int for one column, the string "3;7" for several."""
+    return col if is_multi_column(col) else int(col)
 
 
 class RowGroup:
@@ -84,10 +101,14 @@ def load_row_groups(final_csv, timing_json, coverage_csv=None, cost="time"):
     if not os.path.exists(coverage_csv):
         sys.exit(f"{coverage_csv} does not exist; regenerate the analysis with analyser_processor.py")
     eval_time = defaultdict(float)
+    multi_eval_time = defaultdict(float)
     if cost == "time":
         with open(timing_json) as f:
             timing = json.load(f)
         eval_time.update({s["statistic"]: s["avg_eval_time_ns"] or 0.0 for s in timing["statistics"]})
+        # multi-column statistics have the ids of their types, so their times are kept apart
+        multi_eval_time.update({s["statistic"]: s["avg_eval_time_ns"] or 0.0
+                                for s in timing.get("multi_column_statistics", [])})
 
     row_groups = defaultdict(RowGroup)
     with open(final_csv, newline="") as f:
@@ -96,9 +117,10 @@ def load_row_groups(final_csv, timing_json, coverage_csv=None, cost="time"):
             sys.exit(f"{final_csv} has no num_evaluations column; regenerate it with analyser_processor.py")
         for row in reader:
             row_group = row_groups[(row["table_name"], int(row["rowgroup"]))]
+            col = slot(row["col"])
             statistic = int(row["statistic"])
-            eval_ns = int(row["num_evaluations"]) * eval_time[statistic]
-            row_group.options.setdefault(int(row["col"]), {})[statistic] = (int(row["size"]), eval_ns, 0)
+            eval_ns = int(row["num_evaluations"]) * (multi_eval_time if is_multi_column(col) else eval_time)[statistic]
+            row_group.options.setdefault(col, {})[statistic] = (int(row["size"]), eval_ns, 0)
 
     with open(coverage_csv, newline="") as f:
         for row in csv.DictReader(f):
@@ -108,13 +130,15 @@ def load_row_groups(final_csv, timing_json, coverage_csv=None, cost="time"):
             if element != len(row_group.weights):
                 sys.exit(f"{coverage_csv}: elements of {key} are not numbered 0, 1, ... in order")
             row_group.weights.append(float(row["time_saved_ns"] if cost == "time" else row["num_commands"]))
-            for entry in row["signature"].split(";"):
-                col, statistic = map(int, entry.split(":"))
+            for col, statistic in SIGNATURE_ENTRY.findall(row["signature"]):
+                col, statistic = slot(col), int(statistic)
                 size, eval_ns, mask = row_group.options[col][statistic]
                 row_group.options[col][statistic] = (size, eval_ns, mask | (1 << element))
 
     for key, row_group in row_groups.items():
         for col, statistics in row_group.options.items():
+            if is_multi_column(col):
+                statistics.setdefault(NONE_STATISTIC, (0, 0.0, 0))
             if NONE_STATISTIC not in statistics:
                 sys.exit(f"partition {key + (col,)} has no NONE ({NONE_STATISTIC}) statistic in {final_csv}")
             row_group.assigned[col] = NONE_STATISTIC
@@ -200,12 +224,16 @@ def greedy(row_groups, budget):
 
 
 def write_assignment(out_path, row_groups_or_mapping):
-    """Writes {(table_name, rowgroup): RowGroup} or {(table_name, rowgroup, col): statistic}."""
+    """Writes {(table_name, rowgroup): RowGroup} or {(table_name, rowgroup, col): statistic}.
+
+    A pair slot left at NONE gets no line: without a line there is no pair statistic."""
     if all(isinstance(value, RowGroup) for value in row_groups_or_mapping.values()):
         mapping = {
             (table_name, rowgroup, col): statistic
             for (table_name, rowgroup), row_group in row_groups_or_mapping.items()
-            for col, statistic in sorted(row_group.assigned.items())
+            # single columns (ints) first, then the pair slots
+            for col, statistic in sorted(row_group.assigned.items(), key=lambda item: (is_multi_column(item[0]), item[0]))
+            if not (is_multi_column(col) and statistic == NONE_STATISTIC)
         }
     else:
         mapping = row_groups_or_mapping

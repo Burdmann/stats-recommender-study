@@ -35,7 +35,8 @@ progress() {
 }
 
 # ANALYSIS_DIR=<folder> reuses an existing analysis (final.csv, timing.json, coverage.csv) of the same queries
-# and data instead of running analyser.sh again
+# and data instead of running analyser.sh again. SINGLE_LOGS_DIR=<folder> instead runs analyser.sh with only the
+# pair runs, reusing the single-column logs of an earlier analysis (see analyser.sh)
 if [ -n "$ANALYSIS_DIR" ]; then
         progress "Reusing the analysis in $ANALYSIS_DIR"
         mkdir -p $folder/analysis

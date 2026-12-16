@@ -545,6 +545,10 @@ bool RowGroup::CheckZonemap(ScanFilterInfo &filters) {
 		}
 	}
 	if (pruned || between_case_skip) {
+		if (Util::log_statistics && multi_column_stats) {
+			// log the multi-column statistics as well, see the comment on `pruned` above
+			CheckMultiColumnStats(filters);
+		}
 		return false;
 	}
 	if (multi_column_stats && !CheckMultiColumnStats(filters)) {
@@ -1024,6 +1028,9 @@ bool RowGroup::CheckMultiColumnStats(ScanFilterInfo &filters) {
 		}
 		constraints[column].Collect(entry.filter, GetColumn(column).type);
 	}
+	// While logging statistics, every multi-column statistic is evaluated even after one has pruned the row group,
+	// like the single-column statistics in CheckZonemap.
+	bool pruned = false;
 	for (auto &statistic : state.statistics) {
 		bool usable = true;
 		for (auto column : statistic.columns) {
@@ -1043,7 +1050,10 @@ bool RowGroup::CheckMultiColumnStats(ScanFilterInfo &filters) {
 			if (Util::track_stat_eval_time) {
 				Util::stat_eval_time += eval_time_nano;
 			}
-			if (Util::log_statistics) {
+			// only log a statistic that can prune: one whose first column the query constrains (otherwise
+			// MultiColumnStatsState::Check returns NO_PRUNING_POSSIBLE right away), like EVAL_STATISTICS is only
+			// logged for filtered columns
+			if (Util::log_statistics && constraints.count(statistic.columns[0])) {
 				auto table_identifier = GetTableInfo().GetTableName();
 				auto columns = StatisticsSet::ColumnsToString(statistic.columns);
 				fprintf(stderr,
@@ -1055,10 +1065,13 @@ bool RowGroup::CheckMultiColumnStats(ScanFilterInfo &filters) {
 		}
 		if (prune_result == FilterPropagateResult::FILTER_ALWAYS_FALSE ||
 		    prune_result == FilterPropagateResult::FILTER_FALSE_OR_NULL) {
-			return false;
+			if (!Util::log_statistics) {
+				return false;
+			}
+			pruned = true;
 		}
 	}
-	return true;
+	return !pruned;
 }
 
 void RowGroup::Append(RowGroupAppendState &state, DataChunk &chunk, idx_t append_count) {
