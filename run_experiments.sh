@@ -26,7 +26,7 @@ mkdir -p $folder/200x
 mkdir -p $folder/processed
 
 # progress output: phases, and a counter with timing for every configuration run
-total_runs=29
+total_runs=33
 run_count=0
 script_start=$SECONDS
 progress() {
@@ -34,9 +34,17 @@ progress() {
         printf '[%s | +%dh%02dm] %s\n' "$(date +%H:%M:%S)" $((elapsed / 3600)) $((elapsed % 3600 / 60)) "$1"
 }
 
-progress "Analysing statistics (analyser.sh)"
-rm test.db
-./analyser.sh $folder/analysis $sql_file
+# ANALYSIS_DIR=<folder> reuses an existing analysis (final.csv, timing.json, coverage.csv) of the same queries
+# and data instead of running analyser.sh again
+if [ -n "$ANALYSIS_DIR" ]; then
+        progress "Reusing the analysis in $ANALYSIS_DIR"
+        mkdir -p $folder/analysis
+        cp "$ANALYSIS_DIR/final.csv" "$ANALYSIS_DIR/timing.json" "$ANALYSIS_DIR/coverage.csv" $folder/analysis/ || exit 1
+else
+        progress "Analysing statistics (analyser.sh)"
+        rm test.db
+        ./analyser.sh $folder/analysis $sql_file
+fi
 
 scales=(1 10 50 200)
 sizes=("$size1" "$size2" "$size3" "$size4")
@@ -46,6 +54,7 @@ for index in "${!scales[@]}"; do
         size=${sizes[$index]}
         python3 assigners/greedy_simple.py "$folder/analysis/final.csv" "$folder/${scale}x/assignment_simple.csv" "$size" "$folder/analysis/timing.json"
         python3 assigners/greedy.py "$folder/analysis/final.csv" "$folder/${scale}x/assignment.csv" "$size" "$folder/analysis/timing.json"
+        python3 assigners/greedy_pruning.py "$folder/analysis/final.csv" "$folder/${scale}x/assignment_pruning.csv" "$size"
 done
 
 run_inner() {
@@ -85,6 +94,7 @@ run 14 "1x/occupancy"
 run 18 "1x/ngram"
 run_adaptive $folder/1x/assignment_simple.csv "1x/greedy_simple"
 run_adaptive $folder/1x/assignment.csv "1x/greedy"
+run_adaptive $folder/1x/assignment_pruning.csv "1x/greedy_pruning"
 
 run 2 "10x/cluster"
 run 5 "10x/bloom"
@@ -93,6 +103,7 @@ run 15 "10x/occupancy"
 run 19 "10x/ngram"
 run_adaptive $folder/10x/assignment_simple.csv "10x/greedy_simple"
 run_adaptive $folder/10x/assignment.csv "10x/greedy"
+run_adaptive $folder/10x/assignment_pruning.csv "10x/greedy_pruning"
 
 run 3 "50x/cluster"
 run 6 "50x/bloom"
@@ -101,6 +112,7 @@ run 16 "50x/occupancy"
 run 20 "50x/ngram"
 run_adaptive $folder/50x/assignment_simple.csv "50x/greedy_simple"
 run_adaptive $folder/50x/assignment.csv "50x/greedy"
+run_adaptive $folder/50x/assignment_pruning.csv "50x/greedy_pruning"
 
 run 4 "200x/cluster"
 run 7 "200x/bloom"
@@ -109,6 +121,7 @@ run 17 "200x/occupancy"
 run 21 "200x/ngram"
 run_adaptive $folder/200x/assignment_simple.csv "200x/greedy_simple"
 run_adaptive $folder/200x/assignment.csv "200x/greedy"
+run_adaptive $folder/200x/assignment_pruning.csv "200x/greedy_pruning"
 
 run 8 "dictionary/dictionary"
 
@@ -122,6 +135,7 @@ python3 data_processor_profiler.py \
         NGRAM_1  "$folder/log/1x/ngram/profiler" \
         GREEDY_SIMPLE_1 "$folder/log/1x/greedy_simple/profiler" \
         GREEDY_1 "$folder/log/1x/greedy/profiler" \
+        GREEDY_PRUNING_1 "$folder/log/1x/greedy_pruning/profiler" \
         CLUSTER_10 "$folder/log/10x/cluster/profiler" \
         BLOOM_10 "$folder/log/10x/bloom/profiler" \
         NULLSPACE_10 "$folder/log/10x/nullspace/profiler" \
@@ -129,6 +143,7 @@ python3 data_processor_profiler.py \
         NGRAM_10  "$folder/log/10x/ngram/profiler" \
         GREEDY_SIMPLE_10 "$folder/log/10x/greedy_simple/profiler" \
         GREEDY_10 "$folder/log/10x/greedy/profiler" \
+        GREEDY_PRUNING_10 "$folder/log/10x/greedy_pruning/profiler" \
         CLUSTER_50 "$folder/log/50x/cluster/profiler" \
         BLOOM_50 "$folder/log/50x/bloom/profiler" \
         NULLSPACE_50 "$folder/log/50x/nullspace/profiler" \
@@ -136,6 +151,7 @@ python3 data_processor_profiler.py \
         NGRAM_50  "$folder/log/50x/ngram/profiler" \
         GREEDY_SIMPLE_50 "$folder/log/50x/greedy_simple/profiler" \
         GREEDY_50 "$folder/log/50x/greedy/profiler" \
+        GREEDY_PRUNING_50 "$folder/log/50x/greedy_pruning/profiler" \
         CLUSTER_200 "$folder/log/200x/cluster/profiler" \
         BLOOM_200 "$folder/log/200x/bloom/profiler" \
         NULLSPACE_200 "$folder/log/200x/nullspace/profiler" \
@@ -143,6 +159,7 @@ python3 data_processor_profiler.py \
         NGRAM_200  "$folder/log/200x/ngram/profiler" \
         GREEDY_SIMPLE_200 "$folder/log/200x/greedy_simple/profiler" \
         GREEDY_200 "$folder/log/200x/greedy/profiler" \
+        GREEDY_PRUNING_200 "$folder/log/200x/greedy_pruning/profiler" \
         DICTIONARY "$folder/log/dictionary/dictionary/profiler"
 
 mv pruning.csv $folder/processed/

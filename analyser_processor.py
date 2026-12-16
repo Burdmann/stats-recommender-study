@@ -100,6 +100,30 @@ duckdb.execute(f"""
 
 duckdb.execute(f"COPY result TO '{OUT_FILE}';")
 
+# ---- Coverage: which (column, statistic) choices prune a partition in which commands ----
+# A query that filters on several columns skips a partition if any of its columns' statistics prunes it, so the
+# savings of statistics on different columns of the same partition overlap and must not be added up. For every
+# partition and command, the signature is the set of (col, statistic) that prune the partition in that command
+# (the analysis runs evaluate every filter, see RowGroup::CheckZonemap). Commands with the same signature on a
+# partition are merged into one element, weighted by the scan time they save when it is pruned; repeated runs of
+# a query have the same signature, so a partition has about one element per query that some statistic prunes.
+COVERAGE_FILE = os.path.join(os.path.dirname(OUT_FILE), "coverage.csv")
+duckdb.execute(f"""
+                COPY (
+                    WITH signatures AS (
+                        SELECT table_name, rowgroup, CommandID,
+                               string_agg(col || ':' || statistic, ';' ORDER BY col, statistic) AS signature
+                        FROM evals_all WHERE pruned GROUP BY ALL
+                    )
+                    SELECT table_name, rowgroup,
+                           row_number() OVER (PARTITION BY table_name, rowgroup ORDER BY signature) - 1 AS element,
+                           sum(COALESCE(c.time_saved_ns, {avg_time_saved or 0})) AS time_saved_ns,
+                           count(*) AS num_commands, signature
+                    FROM signatures LEFT JOIN command_saving c USING (CommandID)
+                    GROUP BY table_name, rowgroup, signature
+                    ORDER BY table_name, rowgroup, element
+                ) TO '{COVERAGE_FILE}';""")
+
 timing = {
     # average over all commands; the assigners use the per-command time_saved_ns column of the output csv instead
     "avg_time_saved_per_pruned_partition_ns": avg_time_saved,

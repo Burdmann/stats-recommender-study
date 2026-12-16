@@ -440,6 +440,10 @@ bool RowGroup::CheckZonemap(ScanFilterInfo &filters) {
 	// new row group - label all filters as up for grabs again
 	filters.CheckAllFilters();
 	bool between_case_skip = false;
+	// While logging statistics (the analysis runs), every filter is evaluated even after one has pruned the row
+	// group, so the log has the result of every column's statistic. Otherwise the log would miss whether a later
+	// column would also have pruned it, which the assigners need to model queries that filter on several columns.
+	bool pruned = false;
 	for (idx_t i = 0; i < filter_list.size(); i++) {
 		auto &entry = filter_list[i];
 		auto &filter = entry.filter;
@@ -461,7 +465,11 @@ bool RowGroup::CheckZonemap(ScanFilterInfo &filters) {
 		}
 		if (prune_result == FilterPropagateResult::FILTER_ALWAYS_FALSE ||
 		    prune_result == FilterPropagateResult::FILTER_FALSE_OR_NULL) {
-			return false;
+			if (!Util::log_statistics) {
+				return false;
+			}
+			pruned = true;
+			continue;
 		}
 		if (filter.filter_type == TableFilterType::OPTIONAL_FILTER) {
 			// these are only for row group checking, set as always true so we don't check it
@@ -536,7 +544,7 @@ bool RowGroup::CheckZonemap(ScanFilterInfo &filters) {
 			}
 		}
 	}
-	if (between_case_skip) {
+	if (pruned || between_case_skip) {
 		return false;
 	}
 	if (multi_column_stats && !CheckMultiColumnStats(filters)) {
