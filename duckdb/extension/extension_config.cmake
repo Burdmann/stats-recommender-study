@@ -11,6 +11,15 @@
 duckdb_extension_load(core_functions)
 duckdb_extension_load(parquet)
 
+# S3 (e.g. MinIO) and HTTP file access, statically linked: official extension binaries are built against
+# unmodified DuckDB headers, and this build does not report its DuckDB version (1.4.4) for INSTALL anyway.
+# Commit pinned by upstream v1.4.4 in .github/config/extensions/httpfs.cmake
+duckdb_extension_load(httpfs
+    GIT_URL https://github.com/duckdb/duckdb-httpfs
+    GIT_TAG 13f8a814d41a978c3f19eb1dc76069489652ea6f
+    INCLUDE_DIR src/include
+)
+
 
 # The Linux allocator has issues so we use jemalloc, but only on x86 because page sizes are fixed at 4KB.
 # Configuring jemalloc properly for 32bit is a hassle, and not worth it so we only enable on 64bit
