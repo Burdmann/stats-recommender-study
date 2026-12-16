@@ -118,3 +118,4 @@ profiler
 __pycache__/
 correlation/data.csv
 gha/github_correlation.csv
+/final.png
