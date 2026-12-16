@@ -269,7 +269,14 @@ def main():
     )
     add_color_argument(parser)
     add_presented_before_argument(parser)
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        help="folder to write the plots to (default: the input folder)",
+    )
     args = parser.parse_args()
+    output_dir = args.output_dir or args.folder
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     pruning_values, configurations = read_values(args.folder / "pruning.csv", parser)
     contributing_rows, contributing_configurations = read_values(
@@ -317,7 +324,7 @@ def main():
             grouped_pruning,
             grouped_lower_bounds,
             grouped_cardinalities,
-            args.folder,
+            output_dir,
             color_overrides,
             presented_before,
         )
@@ -338,7 +345,7 @@ def main():
             grouped_pruning,
             grouped_lower_bounds,
             grouped_cardinalities,
-            args.folder,
+            output_dir,
             color_overrides,
             presented_before,
         )

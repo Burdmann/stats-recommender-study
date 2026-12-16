@@ -336,3 +336,65 @@ plot_pair experiment_results/github_pruning_greedy/processed \
   --configuration "GREEDY_200=Greedy (time model)" \
   --configuration "GREEDY_PRUNING_200=Greedy (pruning per byte)" \
   --color "GREEDY_PRUNING_200=#7BC67E"
+
+# full github experiment with the coverage-aware greedy assigners (one session)
+plot_pair experiment_results/github_full/processed \
+  --group "temporal\nrange query=q1,q2,q3" \
+  --group "point query\n(low NDV, string)=q4,q5,q6" \
+  --group "point query\n(medium NDV)=q7,q8,q9" \
+  --group "point query\n(high NDV)=q10,q11,q12" \
+  --group "point query\n(near-unique)=q14,q15" \
+  --group "point queries\nmulti-column=q16,q17,q18,q19" \
+  --group "temporal range\n+ point query=q20,q21,q22,q23" \
+  --group "numeric\nrange query=q26,q27,q28" \
+  --group "string queries=q29" \
+  --configuration "MIN_MAX=Min/max" \
+  --configuration "BLOOM_1=Bloom filter" \
+  --configuration "NULLSPACE_1=Nullspace" \
+  --configuration "OCCUPANCY_1=Occupancy" \
+  --configuration "NGRAM_1=N-Gram" \
+  --configuration "GREEDY_1=Greedy" \
+  --configuration "CLUSTER_10=Min/max clusters" \
+  --configuration "BLOOM_10=Bloom filter" \
+  --configuration "NULLSPACE_10=Nullspace" \
+  --configuration "OCCUPANCY_10=Occupancy" \
+  --configuration "NGRAM_10=N-Gram" \
+  --configuration "GREEDY_10=Greedy" \
+  --configuration "CLUSTER_50=Min/max clusters" \
+  --configuration "BLOOM_50=Bloom filter" \
+  --configuration "NULLSPACE_50=Nullspace" \
+  --configuration "OCCUPANCY_50=Occupancy" \
+  --configuration "NGRAM_50=N-Gram" \
+  --configuration "GREEDY_50=Greedy" \
+  --configuration "CLUSTER_200=Min/max clusters" \
+  --configuration "BLOOM_200=Bloom filter" \
+  --configuration "NULLSPACE_200=Nullspace" \
+  --configuration "OCCUPANCY_200=Occupancy" \
+  --configuration "NGRAM_200=N-Gram" \
+  --configuration "GREEDY_200=Greedy" \
+  --configuration "DICTIONARY=Dictionary"
+
+# coverage-aware greedy: time model vs pruning per byte
+plot_pair experiment_results/github_full/processed \
+  --group "temporal\nrange query=q1,q2,q3" \
+  --group "point query\n(low NDV, string)=q4,q5,q6" \
+  --group "point query\n(medium NDV)=q7,q8,q9" \
+  --group "point query\n(high NDV)=q10,q11,q12" \
+  --group "point query\n(near-unique)=q14,q15" \
+  --group "point queries\nmulti-column=q16,q17,q18,q19" \
+  --group "temporal range\n+ point query=q20,q21,q22,q23" \
+  --group "numeric\nrange query=q26,q27,q28" \
+  --group "string queries=q29" \
+  --configuration "GREEDY_1=Greedy (time model)" \
+  --configuration "GREEDY_PRUNING_1=Greedy (pruning per byte)" \
+  --color "GREEDY_PRUNING_1=#7BC67E" \
+  --configuration "GREEDY_10=Greedy (time model)" \
+  --configuration "GREEDY_PRUNING_10=Greedy (pruning per byte)" \
+  --color "GREEDY_PRUNING_10=#7BC67E" \
+  --configuration "GREEDY_50=Greedy (time model)" \
+  --configuration "GREEDY_PRUNING_50=Greedy (pruning per byte)" \
+  --color "GREEDY_PRUNING_50=#7BC67E" \
+  --configuration "GREEDY_200=Greedy (time model)" \
+  --configuration "GREEDY_PRUNING_200=Greedy (pruning per byte)" \
+  --color "GREEDY_PRUNING_200=#7BC67E" \
+  --output-dir experiment_results/github_full/processed/greedy_comparison

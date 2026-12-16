@@ -350,7 +350,14 @@ def main():
     )
     add_color_argument(parser)
     add_presented_before_argument(parser)
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        help="folder to write the plots to (default: the input folder)",
+    )
     args = parser.parse_args()
+    output_dir = args.output_dir or args.folder
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     total_times, configurations, total_unit = read_timings(
         args.folder / "total_time.csv", parser
@@ -399,7 +406,7 @@ def main():
             plot_total_times,
             plot_stats_times,
             total_unit,
-            args.folder,
+            output_dir,
             color_overrides,
             presented_before,
         )
@@ -419,7 +426,7 @@ def main():
             plot_total_times,
             plot_stats_times,
             total_unit,
-            args.folder,
+            output_dir,
             color_overrides,
             presented_before,
         )
