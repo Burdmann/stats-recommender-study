@@ -9,7 +9,7 @@ Usage: greedy_simple_pruning.py final.csv assignment.csv budget
 import csv
 import sys
 
-from time_model import NONE_STATISTIC, write_assignment
+from time_model import NONE_STATISTIC, is_multi_column, slot, write_assignment
 
 in_path, out_path, budget = sys.argv[1], sys.argv[2], int(sys.argv[3])
 
@@ -18,20 +18,28 @@ options = []
 
 with open(in_path, newline="") as f:
     for row in csv.DictReader(f):
-        key = (row["table_name"], int(row["rowgroup"]), int(row["col"]))
+        key = (row["table_name"], int(row["rowgroup"]), slot(row["col"]))
         statistic, size = int(row["statistic"]), int(row["size"])
         if statistic == NONE_STATISTIC:
             budget -= size
             mapping[key] = statistic
         else:
-            options.append((-float(row["pruning_power"]), size, *key, statistic))
+            # a pair slot ("3;7") has no NONE row: not having a pair statistic costs nothing (see time_model.py)
+            if is_multi_column(key[2]):
+                mapping.setdefault(key, NONE_STATISTIC)
+            # ties are broken by table, row group, then column: single columns in order, then the pair slots
+            # (ints and "3;7" strings do not compare, so the column is ordered by a tuple)
+            col_order = (is_multi_column(key[2]), tuple(map(int, str(key[2]).split(";"))))
+            options.append((-float(row["pruning_power"]), size, key[0], key[1], col_order, key[2], statistic))
 
 options.sort()
 
-for _, size, table_name, rowgroup, col, statistic in options:
+for _, size, table_name, rowgroup, _, col, statistic in options:
     key = (table_name, rowgroup, col)
     if mapping[key] == NONE_STATISTIC and size <= budget:
         budget -= size
         mapping[key] = statistic
 
-write_assignment(out_path, mapping)
+# without a line there is no pair statistic, so pair slots left at NONE get none
+write_assignment(out_path, {key: statistic for key, statistic in mapping.items()
+                            if not (is_multi_column(key[2]) and statistic == NONE_STATISTIC)})
