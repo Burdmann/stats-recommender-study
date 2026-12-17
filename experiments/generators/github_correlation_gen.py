@@ -15,10 +15,10 @@ blooms of a pair cover the same rows, and unc and half have identical single blo
 
 Writes
   gha/github_correlation.csv                       the eight columns
-  sql_queries_github_correlation.sql               a hit and a miss query group per pair (see generate_correlation.py)
-  github_correlation/budget_<B>/<config>.csv       the bloom configurations of generate_correlation.py
+  experiments/sql/sql_queries_github_correlation.sql                 a hit and a miss query group per pair (see generate_correlation.py)
+  experiments/statistics/github_correlation/budget_<B>/<config>.csv  the bloom configurations of generate_correlation.py
 
-Usage: python3 query_gen/github_correlation_gen.py [count_per_group] [seed]
+Usage (from the repository root): python3 experiments/generators/github_correlation_gen.py [count_per_group] [seed]
 """
 import os
 import random
@@ -28,8 +28,8 @@ import duckdb
 
 CSV_IN = "gha/github.csv"
 CSV_OUT = "gha/github_correlation.csv"
-SQL_OUT = "sql_queries_github_correlation.sql"
-STAT_DIR = "github_correlation"
+SQL_OUT = "experiments/sql/sql_queries_github_correlation.sql"
+STAT_DIR = "experiments/statistics/github_correlation"
 TABLE = "github_correlation"
 ROW_GROUP_SIZE = 8192
 BLOOM_BY_WORDS = {4: 27, 8: 28, 16: 29, 25: 25, 33: 26, 50: 22, 66: 23, 100: 6, 200: 24}  # words -> statistic id
@@ -48,7 +48,7 @@ count = int(sys.argv[1]) if len(sys.argv) > 1 else 50
 seed = int(sys.argv[2]) if len(sys.argv) > 2 else 42
 random.seed(seed)
 
-with open("sql_queries_github.sql") as f:
+with open("experiments/sql/sql_queries_github.sql") as f:
     lines = f.read().split("\n")
 start = next(i for i, l in enumerate(lines) if l.startswith("CREATE TABLE github"))
 end = next(i for i in range(start, len(lines)) if lines[i].rstrip().endswith(";"))
@@ -151,8 +151,8 @@ out += ["", f"DROP TABLE {TABLE};"]
 with open(SQL_OUT, "w") as f:
     f.write("\n".join(out) + "\n")
 with open(SQL_OUT.removesuffix(".sql") + ".groups", "w") as f:
-    f.write("# Query groups for the plots (plot_experiment.py), written by query_gen/github_correlation_gen.py: one\n"
-            "# group per line, NAME=QUERY,QUERY; \\n in a name breaks the line.\n" + "\n".join(groups) + "\n")
+    f.write("# Query groups for the plots (plot_experiment.py), written by experiments/generators/github_correlation_gen.py:\n"
+            "# one group per line, NAME=QUERY,QUERY; \\n in a name breaks the line.\n" + "\n".join(groups) + "\n")
 
 header = "table_name,rowgroup,col,statistic"
 single_cols = range(len(columns))

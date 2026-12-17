@@ -10,11 +10,11 @@ size4=$9
 bin_dir="./duckdb/build/release"
 
 # ---------------------------- EXAMPLES ---------------------------------
-# ./run_experiments.sh sql_queries_flights.sql experiment_results/flights 1 26 100 2999340 23252580 113266980 450820980
-# ./run_experiments.sh sql_queries_flights_line_plot.sql experiment_results/flights_line_plot 1 32 100 2999340 23252580 113266980 450820980
-# ./run_experiments.sh sql_queries_github.sql experiment_results/github 1 30 100 267680 2057312 10011232 39838432
-# ./run_experiments.sh sql_queries_github_line_plot.sql experiment_results/github_line_plot 1 20 100 267680 2057312 10011232 39838432
-# ./run_experiments.sh sql_queries_unsorted.sql experiment_results/unsorted 1 1 1000 585984 4101888 19728128 78326528
+# ./experiments/run_experiments.sh experiments/sql/sql_queries_flights.sql experiment_results/flights 1 26 100 2999340 23252580 113266980 450820980
+# ./experiments/run_experiments.sh experiments/sql/sql_queries_flights_line_plot.sql experiment_results/flights_line_plot 1 32 100 2999340 23252580 113266980 450820980
+# ./experiments/run_experiments.sh experiments/sql/sql_queries_github.sql experiment_results/github 1 30 100 267680 2057312 10011232 39838432
+# ./experiments/run_experiments.sh experiments/sql/sql_queries_github_line_plot.sql experiment_results/github_line_plot 1 20 100 267680 2057312 10011232 39838432
+# ./experiments/run_experiments.sh experiments/sql/sql_queries_unsorted.sql experiment_results/unsorted 1 1 1000 585984 4101888 19728128 78326528
 # -----------------------------------------------------------------------
 
 mkdir -p $folder/1x
@@ -42,7 +42,7 @@ if [ -n "$ANALYSIS_DIR" ]; then
 else
         progress "Analysing statistics (analyser.sh)"
         rm -f test.db
-        ./analyser.sh $folder/analysis $sql_file
+        ./experiments/analysis/analyser.sh $folder/analysis $sql_file
 fi
 
 scales=(1 10 50 200)
@@ -51,9 +51,9 @@ progress "Computing greedy assignments"
 for index in "${!scales[@]}"; do
         scale=${scales[$index]}
         size=${sizes[$index]}
-        python3 assigners/greedy_simple.py "$folder/analysis/final.csv" "$folder/${scale}x/assignment_simple.csv" "$size" "$folder/analysis/timing.json"
-        python3 assigners/greedy.py "$folder/analysis/final.csv" "$folder/${scale}x/assignment.csv" "$size" "$folder/analysis/timing.json"
-        python3 assigners/greedy_pruning.py "$folder/analysis/final.csv" "$folder/${scale}x/assignment_pruning.csv" "$size"
+        python3 experiments/assigners/greedy_simple.py "$folder/analysis/final.csv" "$folder/${scale}x/assignment_simple.csv" "$size" "$folder/analysis/timing.json"
+        python3 experiments/assigners/greedy.py "$folder/analysis/final.csv" "$folder/${scale}x/assignment.csv" "$size" "$folder/analysis/timing.json"
+        python3 experiments/assigners/greedy_pruning.py "$folder/analysis/final.csv" "$folder/${scale}x/assignment_pruning.csv" "$size"
 done
 
 run_inner() {
@@ -125,7 +125,7 @@ run_adaptive $folder/200x/assignment_pruning.csv "200x/greedy_pruning"
 run 8 "dictionary/dictionary"
 
 progress "Processing profiler output"
-python3 data_processor_profiler.py \
+python3 experiments/analysis/data_processor_profiler.py \
         "$num_tables" "$num_queries" "$num_iterations" \
         MIN_MAX "$folder/log/1x/cluster/profiler" \
         BLOOM_1 "$folder/log/1x/bloom/profiler" \
@@ -168,6 +168,6 @@ mv total_time.csv $folder/processed/
 mv stats_eval_time.csv $folder/processed/
 mv size.csv $folder/processed/
 progress "Plotting (plot_experiment.py, query groups from ${sql_file%.sql}.groups)"
-python3 plot_experiment.py $folder $sql_file
+python3 experiments/plotting/plot_experiment.py $folder $sql_file
 progress "Done: results and plots in $folder/processed"
 # mv ingestion.csv $folder/processed/

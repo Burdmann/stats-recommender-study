@@ -2,7 +2,7 @@
 distinct values per row group (D), one panel per query group.
 
 Reads <folder>/D<D>_C<C>/processed/{pruning,contributing_rows}.csv as written by run_correlation.sh.
-Usage: python3 plot_correlation_cardinality.py <folder> [output.png]
+Usage: python3 experiments/plotting/plot_correlation_cardinality.py <folder> [output.png]
 """
 import csv
 import re

@@ -20,9 +20,9 @@ Every bloom configuration spends the same space B on each queried pair, for B in
   both_third_bloom  a B/3 bloom per pair and on every column (rounded down)
 
 Writes
-  correlation/data.csv                 the table
-  sql_queries_correlation.sql          the queries
-  correlation/budget_<B>/<config>.csv  the bloom configurations above
+  correlation/data.csv                                        the table
+  experiments/sql/sql_queries_correlation.sql                 the queries
+  experiments/statistics/correlation/budget_<B>/<config>.csv  the bloom configurations above
 
 Every pair gets two query groups:
   hit   the pair is taken from one row, so the combination exists
@@ -30,7 +30,7 @@ Every pair gets two query groups:
         "maybe"), but the pair never occurs together anywhere in the table. With few values and weak correlation
         every such pair occurs somewhere; the group is then skipped, keeping the numbering of the others.
 
-Usage: python3 generate_correlation.py [count_per_group] [seed] [C] [D]
+Usage (from the repository root): python3 experiments/generators/generate_correlation.py [count_per_group] [seed] [C] [D]
 """
 import os
 import sys
@@ -44,8 +44,9 @@ D = int(sys.argv[4]) if len(sys.argv) > 4 else 500  # distinct values per column
 # share of row groups every value occurs in, i.e. how little the single-column blooms can prune
 BLOOM_BY_WORDS = {25: 25, 33: 26, 50: 22, 66: 23, 100: 6, 200: 24}  # words -> statistic id (W25 ... BLOOM_MEDIUM ...)
 BUDGETS = [200, 100]
-DIR = "correlation"
-SQL_OUT = "sql_queries_correlation.sql"
+DIR = "correlation"  # the data
+STAT_DIR = "experiments/statistics/correlation"
+SQL_OUT = "experiments/sql/sql_queries_correlation.sql"
 TABLE = "correlation"
 CASES = ["unc", "local", "half", "perfect"]
 # case -> name in the plots
@@ -155,8 +156,8 @@ out += ["", f"DROP TABLE {TABLE};"]
 with open(SQL_OUT, "w") as f:
     f.write("\n".join(out) + "\n")
 with open(SQL_OUT.removesuffix(".sql") + ".groups", "w") as f:
-    f.write("# Query groups for the plots (plot_experiment.py), written by generate_correlation.py: one group per\n"
-            "# line, NAME=QUERY,QUERY; \\n in a name breaks the line.\n" + "\n".join(groups) + "\n")
+    f.write("# Query groups for the plots (plot_experiment.py), written by experiments/generators/generate_correlation.py:\n"
+            "# one group per line, NAME=QUERY,QUERY; \\n in a name breaks the line.\n" + "\n".join(groups) + "\n")
 
 header = "table_name,rowgroup,col,statistic"
 single_cols = range(len(COLUMNS))
@@ -175,7 +176,7 @@ for budget in BUDGETS:
         "both_half_bloom": stats(single_cols, bloom(budget // 4)) + stats(multi_cols, bloom(budget // 2)),
         "both_third_bloom": stats(single_cols, bloom(budget // 3)) + stats(multi_cols, bloom(budget // 3)),
     }
-    os.makedirs(f"{DIR}/budget_{budget}", exist_ok=True)
+    os.makedirs(f"{STAT_DIR}/budget_{budget}", exist_ok=True)
     for name, rows in configs.items():
-        with open(f"{DIR}/budget_{budget}/{name}.csv", "w") as f:
+        with open(f"{STAT_DIR}/budget_{budget}/{name}.csv", "w") as f:
             f.write("\n".join([header] + rows) + "\n")

@@ -1,7 +1,7 @@
 """Summarise a run_multi_column.sh run: rows scanned and latency per query group,
 statistic size per configuration, and whether all configurations return the same results.
-Usage: [SQL_FILE=<queries>] python3 multi_column/summary.py <log folder> <config>...
-SQL_FILE defaults to sql_queries_github_multi.sql."""
+Usage: [SQL_FILE=<queries>] python3 experiments/analysis/multi_column_summary.py <log folder> <config>...
+SQL_FILE defaults to experiments/sql/sql_queries_github_multi.sql."""
 import filecmp
 import json
 import os
@@ -11,7 +11,7 @@ from collections import defaultdict
 
 log, configs = sys.argv[1], sys.argv[2:]
 groups = {}
-with open(os.environ.get("SQL_FILE", "sql_queries_github_multi.sql")) as f:
+with open(os.environ.get("SQL_FILE", "experiments/sql/sql_queries_github_multi.sql")) as f:
     for line in f:
         m = re.match(r"-- (q\d+): (.*)", line)
         if m:

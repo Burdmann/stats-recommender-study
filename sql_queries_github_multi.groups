@@ -1,8 +1,0 @@
-# Query groups for the plots (plot_experiment.py), written by query_gen/github_multi_gen.py: one group per
-# line, NAME=QUERY,QUERY; \n in a name breaks the line.
-actor_id & repo_id\n(hit)=q1
-actor_id & repo_id\n(miss)=q2
-repo_id & org_id\n(hit)=q3
-repo_id & org_id\n(miss)=q4
-type & actor_login\n(hit)=q5
-type & actor_login\n(miss)=q6

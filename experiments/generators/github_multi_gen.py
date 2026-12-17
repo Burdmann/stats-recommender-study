@@ -1,10 +1,10 @@
 """Generate the multi-column bloom filter experiment for the github data set.
 
 Writes
-  sql_queries_github_multi.sql      queries with the same setup as sql_queries_github.sql
-  multi_column/single_bloom.csv     single-column blooms on every queried column
-  multi_column/multi_bloom.csv      one bloom per queried column pair
-  multi_column/both_bloom.csv       union of the two files above
+  experiments/sql/sql_queries_github_multi.sql            queries with the same setup as sql_queries_github.sql
+  experiments/statistics/multi_column/single_bloom.csv    single-column blooms on every queried column
+  experiments/statistics/multi_column/multi_bloom.csv     one bloom per queried column pair
+  experiments/statistics/multi_column/both_bloom.csv      union of the two files above
 
 Every column pair gets two query groups:
   hit   the pair is taken from one row, so the combination exists
@@ -12,7 +12,7 @@ Every column pair gets two query groups:
         bloom on that row group says "maybe"), but the pair never occurs
         together anywhere in the table. Only a pair bloom can prune these.
 
-Usage: python3 query_gen/github_multi_gen.py [count_per_group] [seed]
+Usage (from the repository root): python3 experiments/generators/github_multi_gen.py [count_per_group] [seed]
 """
 import os
 import random
@@ -21,8 +21,8 @@ import sys
 import duckdb
 
 CSV = "gha/github.csv"
-SQL_OUT = "sql_queries_github_multi.sql"
-STAT_DIR = "multi_column"
+SQL_OUT = "experiments/sql/sql_queries_github_multi.sql"
+STAT_DIR = "experiments/statistics/multi_column"
 ROW_GROUP_SIZE = 8192
 BLOOM = 6  # BLOOM_MEDIUM
 
@@ -39,7 +39,7 @@ PAIRS = [
 count = int(sys.argv[1]) if len(sys.argv) > 1 else 50
 random.seed(int(sys.argv[2]) if len(sys.argv) > 2 else 42)
 
-with open("sql_queries_github.sql") as f:
+with open("experiments/sql/sql_queries_github.sql") as f:
     lines = f.read().split("\n")
 # the setup ends with the PRAGMA enable_profiling that follows RESET custom_profiling_settings
 setup_end = next(i for i, l in enumerate(lines) if l.startswith("RESET custom_profiling_settings")) + 2
@@ -106,8 +106,8 @@ out += ["", "DROP TABLE github;"]
 with open(SQL_OUT, "w") as f:
     f.write("\n".join(out) + "\n")
 with open(SQL_OUT.removesuffix(".sql") + ".groups", "w") as f:
-    f.write("# Query groups for the plots (plot_experiment.py), written by query_gen/github_multi_gen.py: one group\n"
-            "# per line, NAME=QUERY,QUERY; \\n in a name breaks the line.\n" + "\n".join(groups) + "\n")
+    f.write("# Query groups for the plots (plot_experiment.py), written by experiments/generators/github_multi_gen.py:\n"
+            "# one group per line, NAME=QUERY,QUERY; \\n in a name breaks the line.\n" + "\n".join(groups) + "\n")
 
 single_cols = sorted({COLUMNS.index(c) for p in PAIRS for c in p})
 multi_cols = [";".join(str(COLUMNS.index(c)) for c in p) for p in PAIRS]

@@ -1,30 +1,30 @@
 plot_pair() {
   local folder="$1"
   shift
-  python3 plot_time_breakdown.py "$folder" "$@"
-  python3 plot_pruning.py "$folder" "$@"
+  python3 experiments/plotting/plot_time_breakdown.py "$folder" "$@"
+  python3 experiments/plotting/plot_pruning.py "$folder" "$@"
 }
 
 plot_selectivity_pair() {
   local folder="$1"
   shift
-  python3 plot_time_selectivity.py "$folder" "$@"
-  python3 plot_pruning_selectivity.py "$folder" "$@"
+  python3 experiments/plotting/plot_time_selectivity.py "$folder" "$@"
+  python3 experiments/plotting/plot_pruning_selectivity.py "$folder" "$@"
 }
 
 # Runs of run_experiments.sh, run_correlation.sh and run_multi_column.sh plot themselves at the end
 # (plot_experiment.py, query groups from the .groups file next to the SQL file). To replot them, e.g. after
 # changing the plot style:
-python3 plot_experiment.py experiment_results/unsorted sql_queries_unsorted.sql
-python3 plot_experiment.py experiment_results/flights sql_queries_flights.sql
-python3 plot_experiment.py experiment_results/github sql_queries_github.sql
-python3 plot_experiment.py experiment_results/github_multi sql_queries_github_multi.sql
-python3 plot_experiment.py experiment_results/correlation_4cases_budget200 sql_queries_correlation.sql
-python3 plot_experiment.py experiment_results/correlation_4cases_budget100 sql_queries_correlation.sql
-python3 plot_experiment.py experiment_results/github_correlation_50x sql_queries_github_correlation.sql
-python3 plot_experiment.py experiment_results/github_correlation_25x sql_queries_github_correlation.sql
-python3 plot_experiment.py experiment_results/github_correlation_4x sql_queries_github_correlation.sql
-python3 plot_experiment.py experiment_results/github_full sql_queries_github.sql
+python3 experiments/plotting/plot_experiment.py experiment_results/unsorted experiments/sql/sql_queries_unsorted.sql
+python3 experiments/plotting/plot_experiment.py experiment_results/flights experiments/sql/sql_queries_flights.sql
+python3 experiments/plotting/plot_experiment.py experiment_results/github experiments/sql/sql_queries_github.sql
+python3 experiments/plotting/plot_experiment.py experiment_results/github_multi experiments/sql/sql_queries_github_multi.sql
+python3 experiments/plotting/plot_experiment.py experiment_results/correlation_4cases_budget200 experiments/sql/sql_queries_correlation.sql
+python3 experiments/plotting/plot_experiment.py experiment_results/correlation_4cases_budget100 experiments/sql/sql_queries_correlation.sql
+python3 experiments/plotting/plot_experiment.py experiment_results/github_correlation_50x experiments/sql/sql_queries_github_correlation.sql
+python3 experiments/plotting/plot_experiment.py experiment_results/github_correlation_25x experiments/sql/sql_queries_github_correlation.sql
+python3 experiments/plotting/plot_experiment.py experiment_results/github_correlation_4x experiments/sql/sql_queries_github_correlation.sql
+python3 experiments/plotting/plot_experiment.py experiment_results/github_full experiments/sql/sql_queries_github.sql
 
 # One-off plots that plot_experiment.py cannot make: runs of older SQL files, plots that combine
 # several runs, and the selectivity line plots.
@@ -121,7 +121,7 @@ plot_pair experiment_results/correlation_budget100/processed \
   --color "BOTH_HALF_BLOOM_25=#ff7f0e" \
   --color "BOTH_THIRD_BLOOM_25=#bcbd22"
 
-python3 plot_correlation_cardinality.py experiment_results/correlation_cardinality
+python3 experiments/plotting/plot_correlation_cardinality.py experiment_results/correlation_cardinality
 
 plot_pair experiment_results/github_correlation_perfect_actor_id/processed \
   --group "uncorrelated\norg_id & payload_size\n(shuffled, hit)=q1" \

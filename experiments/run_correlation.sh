@@ -1,19 +1,19 @@
 #!/bin/bash
 # Multi-column bloom filter experiment on synthetic data: uncorrelated, locally correlated and
 # perfectly correlated column pairs with equal cardinality.
-# Generate the inputs first with: python3 generate_correlation.py
-# Usage: ./run_correlation.sh [output folder] [budget]
+# Generate the inputs first with: python3 experiments/generators/generate_correlation.py
+# Usage: ./experiments/run_correlation.sh [output folder] [budget]
 #   budget: words of bloom filter per queried column pair, one of the BUDGETS in generate_correlation.py
-# For the github variant (python3 query_gen/github_correlation_gen.py):
-#   SQL_FILE=sql_queries_github_correlation.sql STATS_DIR=github_correlation ./run_correlation.sh <folder> [budget]
+# For the github variant (python3 experiments/generators/github_correlation_gen.py):
+#   SQL_FILE=experiments/sql/sql_queries_github_correlation.sql STATS_DIR=experiments/statistics/github_correlation ./experiments/run_correlation.sh <folder> [budget]
 # GREEDY=1 also runs the greedy assigners (greedy, greedy_simple, greedy_pruning) with the byte budget of the hand
 # configurations (the measured statistics size of the first one). They need an analysis of the queries (analyser.sh,
 # into <folder>/analysis); ANALYSIS_DIR=<folder> reuses one instead, e.g. from a run with another budget:
-#   GREEDY=1 SQL_FILE=sql_queries_github_correlation.sql STATS_DIR=github_correlation ./run_correlation.sh <folder> 100
-sql_file=${SQL_FILE:-sql_queries_correlation.sql}
+#   GREEDY=1 SQL_FILE=experiments/sql/sql_queries_github_correlation.sql STATS_DIR=experiments/statistics/github_correlation ./experiments/run_correlation.sh <folder> 100
+sql_file=${SQL_FILE:-experiments/sql/sql_queries_correlation.sql}
 folder=${1:-experiment_results/correlation}
 bin_dir="./duckdb/build/release"
-stats=${STATS_DIR:-correlation}/budget_${2:-200}
+stats=${STATS_DIR:-experiments/statistics/correlation}/budget_${2:-200}
 # configuration names end in the size scale of run_experiments.sh: words per column / 2 (1x = BLOOM_TINY, 50x = BLOOM_MEDIUM)
 scale=$(( ${2:-200} / 4 ))
 
@@ -58,7 +58,7 @@ if [ -n "$GREEDY" ]; then
                 cp "$ANALYSIS_DIR/final.csv" "$ANALYSIS_DIR/timing.json" "$ANALYSIS_DIR/coverage.csv" $folder/analysis/ || exit 1
         else
                 progress "Analysing statistics (analyser.sh)"
-                ./analyser.sh $folder/analysis $sql_file
+                ./experiments/analysis/analyser.sh $folder/analysis $sql_file
         fi
         # the budget: the statistics size of the first hand configuration, as the profiler measured it
         budget=$(python3 -c "
@@ -68,9 +68,9 @@ print(sum(s['size_bytes'] for f in os.listdir(d) for c in json.load(open(os.path
           for s in c.get('statistics_size', [])))" $folder/log/${configs[0]}/profiler/tables)
         progress "Computing greedy assignments (budget $budget bytes, the size of ${configs[0]})"
         mkdir -p $folder/greedy
-        python3 assigners/greedy.py $folder/analysis/final.csv $folder/greedy/greedy.csv $budget $folder/analysis/timing.json
-        python3 assigners/greedy_simple.py $folder/analysis/final.csv $folder/greedy/greedy_simple.csv $budget $folder/analysis/timing.json
-        python3 assigners/greedy_pruning.py $folder/analysis/final.csv $folder/greedy/greedy_pruning.csv $budget
+        python3 experiments/assigners/greedy.py $folder/analysis/final.csv $folder/greedy/greedy.csv $budget $folder/analysis/timing.json
+        python3 experiments/assigners/greedy_simple.py $folder/analysis/final.csv $folder/greedy/greedy_simple.csv $budget $folder/analysis/timing.json
+        python3 experiments/assigners/greedy_pruning.py $folder/analysis/final.csv $folder/greedy/greedy_pruning.csv $budget
         for config in greedy greedy_simple greedy_pruning; do
                 configs+=("$config")
                 run "$bin_dir/duckdb -statistic-file $folder/greedy/$config.csv -f $sql_file" $config
@@ -78,7 +78,7 @@ print(sum(s['size_bytes'] for f in os.listdir(d) for c in json.load(open(os.path
 fi
 
 progress "Summary"
-SQL_FILE=$sql_file python3 multi_column/summary.py $folder/log none "${configs[@]}" | tee $folder/summary.txt
+SQL_FILE=$sql_file python3 experiments/analysis/multi_column_summary.py $folder/log none "${configs[@]}" | tee $folder/summary.txt
 
 progress "Processing profiler output"
 mkdir -p $folder/processed
@@ -86,8 +86,8 @@ profiler_args=(NONE_$scale "$folder/log/none/profiler")
 for config in "${configs[@]}"; do
         profiler_args+=("${config^^}_$scale" "$folder/log/$config/profiler")
 done
-python3 data_processor_profiler.py 1 $(grep -c "^-- q" $sql_file) 50 "${profiler_args[@]}"
+python3 experiments/analysis/data_processor_profiler.py 1 $(grep -c "^-- q" $sql_file) 50 "${profiler_args[@]}"
 mv pruning.csv scan_cardinality.csv contributing_rows.csv total_time.csv stats_eval_time.csv size.csv $folder/processed/
 progress "Plotting (plot_experiment.py, query groups from ${sql_file%.sql}.groups)"
-python3 plot_experiment.py $folder $sql_file
+python3 experiments/plotting/plot_experiment.py $folder $sql_file
 progress "Done: results and plots in $folder/processed"

@@ -31,7 +31,8 @@ Usage: generate_lakehouse.py <native.sql> <data_uri> <out.sql> [--row-groups-per
                            the time model is summed over threads, not wall time: analyse and run with the same N.
 
 Example:
-  python3 generate_lakehouse.py sql_queries_github.sql s3://lakehouse sql_queries_github_lakehouse.sql
+  python3 experiments/generators/generate_lakehouse.py experiments/sql/sql_queries_github.sql s3://lakehouse \
+      experiments/sql/sql_queries_github_lakehouse.sql
   (the files of table github go to s3://lakehouse/github/)
 """
 import argparse

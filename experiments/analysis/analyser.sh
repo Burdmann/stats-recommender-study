@@ -3,9 +3,9 @@ out_dir=$1
 file=$2
 
 # ---------------------------- EXAMPLES ---------------------------------
-# ./analyser.sh experiment_results/github/analysis sql_queries_github.sql
+# ./experiments/analysis/analyser.sh experiment_results/github/analysis experiments/sql/sql_queries_github.sql
 # Pairs only, reusing the single-column logs (0.log ... 21.log) of an earlier analysis of the same queries and data:
-# SINGLE_LOGS_DIR=experiment_results/github_coverage/analysis ./analyser.sh experiment_results/github_pairs/analysis sql_queries_github.sql
+# SINGLE_LOGS_DIR=experiment_results/github_coverage/analysis ./experiments/analysis/analyser.sh experiment_results/github_pairs/analysis experiments/sql/sql_queries_github.sql
 # -----------------------------------------------------------------------
 
 mkdir -p $out_dir
@@ -27,7 +27,7 @@ else
     do
         echo $i
         mkdir -p profiler/tables
-        cat template.csv > $out_dir/$i.log
+        cat experiments/analysis/template.csv > $out_dir/$i.log
         $bin_dir/duckdb -statistic $i -log-statistics -f $file 2>> $out_dir/$i.log
         rm -f test.db
         rm -r profiler
@@ -41,7 +41,7 @@ pair_statistics=(9 5 6 7)
 pair_names=(BLOOM_TINY BLOOM_SMALL BLOOM_MEDIUM BLOOM_LARGE)
 pair_args=()
 rm -rf $out_dir/pairs
-python3 analyser_pairs.py $file $single_dir/0.log $out_dir/pairs "${pair_statistics[@]}"
+python3 experiments/analysis/analyser_pairs.py $file $single_dir/0.log $out_dir/pairs "${pair_statistics[@]}"
 for index in "${!pair_statistics[@]}"; do
     i=${pair_statistics[$index]}
     if [ ! -f $out_dir/pairs/pairs_$i.csv ]; then
@@ -49,14 +49,14 @@ for index in "${!pair_statistics[@]}"; do
     fi
     echo "pairs $i"
     mkdir -p profiler/tables
-    cat template.csv > $out_dir/pair_$i.log
+    cat experiments/analysis/template.csv > $out_dir/pair_$i.log
     $bin_dir/duckdb -statistic-file $out_dir/pairs/pairs_$i.csv -log-statistics -f $file 2>> $out_dir/pair_$i.log
     rm -f test.db
     rm -r profiler
     pair_args+=("PAIR_${pair_names[$index]}" $out_dir/pair_$i.log)
 done
 
-python3 analyser_processor.py $out_dir/final.csv $out_dir/timing.json \
+python3 experiments/analysis/analyser_processor.py $out_dir/final.csv $out_dir/timing.json \
 	"NONE" $single_dir/0.log \
 	"MIN_MAX" $single_dir/1.log \
 	"CLUSTER_SMALL" $single_dir/2.log \
@@ -81,4 +81,4 @@ python3 analyser_processor.py $out_dir/final.csv $out_dir/timing.json \
 	"NGRAM_LARGE" $single_dir/21.log \
 	"${pair_args[@]}"
 rm -f test.db
-python3 analyser_scatter_plotter.py $out_dir/final.csv final.png
+python3 experiments/plotting/analyser_scatter_plotter.py $out_dir/final.csv $out_dir/final.png
