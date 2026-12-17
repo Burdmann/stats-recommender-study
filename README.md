@@ -4,11 +4,9 @@ This is the source code used in the paper "...", submitted to ...
 
 ## Structure
 
-This repositry contains 2 folders, `duckdb/` and `experiments/`.
-
 The `duckdb/` folder contains the full source code of duckdb, along with changes made to facilitate the use of richer column statistics alongside min/max indexes.
 
-The `experiments/` folder contains bash scripts and SQL files used to run experiments to evaluate pruning and query-time performance of DuckDB using the additional statistics.
+The repository root contains the scripts and SQL workloads used to run experiments that evaluate pruning and query-time performance of DuckDB using the additional statistics. `archive/` holds older workloads and tools that are no longer part of the experiments.
 
 ## Additions made to DuckDB
 
@@ -18,10 +16,6 @@ Two further statistics come close to the space lower bound of approximate member
 
 - `NullspaceAdditionalStats` (point queries): keys are hashed into buckets; per bucket it stores nonzero vectors `v` with `a(x) . v = 0` over GF(2)/GF(3) for every key `x`, and prunes a query `q` if `a(q) . v != 0`. A non-member passes a GF(2) layer with probability 1/2 at 1 bit per key, and a GF(3) layer with probability 1/3 at log2(3) bits per key.
 - `OccupancyAdditionalStats` (range and point queries): the occupied cells of an equal-width grid over the values, Golomb-coded, with the finest cell width that fits. A range is pruned if all cells it touches are empty.
-
-`experiments/run_experiments_optimal.sh` measures their pruning on the unsorted micro benchmark next to min/max and Bloom filters.
-
-`<Level>` should be one of `0`,`1`, or `2`, where 0 corresponds to the smallest metadata-size (10x the of min/max), 1 is the middle configuration at 100x the size, and 2 is the largest configuration, iwth 1000x the metadata-size used by min/max indexes.
 
 ## Compiling Source-code
 
