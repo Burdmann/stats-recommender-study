@@ -126,6 +126,8 @@ out = ["SET threads TO 1;",
        "RESET custom_profiling_settings;",
        "RESET custom_profiling_settings;",
        "PRAGMA enable_profiling='json';",
+       # the data is loaded with one thread (row groups in CSV order), the queries run with 8
+       "SET threads TO 8;",
        ""]
 q = 0
 groups = []  # NAME=QUERY lines of the .groups file next to SQL_OUT

@@ -496,7 +496,6 @@ bool RowGroup::CheckZonemap(ScanFilterInfo &filters) {
 	if (multi_column_stats && !CheckMultiColumnStats(filters)) {
 		return false;
 	}
-	ConstantFilter::scanned_partitions.insert(GetColumn(0).stats->statistics.id);
 	return true;
 }
 

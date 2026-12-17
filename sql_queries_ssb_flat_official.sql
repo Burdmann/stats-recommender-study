@@ -63,6 +63,7 @@ CREATE TABLE denormalized(
 );;
 
 COPY denormalized FROM 'ssb_flat/ssb_flat.csv' (FORMAT 'csv', delimiter ',', header 1);
+SET threads TO 8;
 
 -- Query 1.1
 select sum(lo_extendedprice*lo_discount) as revenue from denormalized where d_year = 1993 and lo_discount between 1 and 3 and lo_quantity < 25;

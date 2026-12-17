@@ -28,6 +28,7 @@ PRAGMA custom_profiling_settings = '{"STATISTICS_SIZE": "true","EXTRA_INFO": "tr
 COPY github FROM 'gha/github.csv' (FORMAT 'csv', delimiter ',', header 1);
 RESET custom_profiling_settings;
 PRAGMA enable_profiling='json';
+SET threads TO 8;
 
 PRAGMA profiling_output='profiler/q24_01.0.json';
 SELECT COUNT(*) FROM github WHERE payload_size BETWEEN 1.0 AND 6.0;

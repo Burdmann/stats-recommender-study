@@ -63,6 +63,7 @@ CREATE TABLE ssb_flat(
 );;
 
 COPY ssb_flat FROM 'ssb_flat/ssb_flat.csv' (FORMAT 'csv', delimiter ',', header 1);
+SET threads TO 8;
 SELECT SUM(lo_extendedprice * lo_discount) FROM ssb_flat WHERE d_year = 1995 AND lo_discount BETWEEN 5 AND 7 AND lo_quantity < 31;
 SELECT SUM(lo_extendedprice * lo_discount) FROM ssb_flat WHERE d_year = 1996 AND lo_discount BETWEEN 5 AND 8 AND lo_quantity < 9;
 SELECT SUM(lo_extendedprice * lo_discount) FROM ssb_flat WHERE d_year = 1995 AND lo_discount BETWEEN 3 AND 5 AND lo_quantity < 32;

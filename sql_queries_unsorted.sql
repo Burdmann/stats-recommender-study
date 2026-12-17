@@ -9,6 +9,7 @@ PRAGMA custom_profiling_settings = '{"STATISTICS_SIZE": "true","EXTRA_INFO": "tr
 COPY sensor_records FROM 'unsorted.csv' (FORMAT 'csv', force_not_null ('timestamp_ms','sensor_id'), delimiter ',', header 1);
 RESET custom_profiling_settings;
 PRAGMA enable_profiling='json';
+SET threads TO 8;
 PRAGMA profiling_output='profiler/q1.0.json';
 SELECT * FROM sensor_records WHERE timestamp_ms = 1769545723552;
 PRAGMA profiling_output='profiler/q1.1.json';

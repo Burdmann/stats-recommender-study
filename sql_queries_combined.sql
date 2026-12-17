@@ -3,6 +3,7 @@ ATTACH 'test.db' (ROW_GROUP_SIZE 8192);
 USE test;
 CREATE TABLE sensor_records(timestamp_ms UBIGINT NOT NULL, sensor_id UBIGINT NOT NULL);;
 COPY sensor_records FROM 'combined.csv' (FORMAT 'csv', force_not_null ('timestamp_ms','sensor_id'), delimiter ',', header 1);
+SET threads TO 8;
 SELECT * FROM sensor_records WHERE timestamp_ms = 1769545723552;
 SELECT * FROM sensor_records WHERE timestamp_ms = 1768445968558;
 SELECT * FROM sensor_records WHERE timestamp_ms = 1767447787513;

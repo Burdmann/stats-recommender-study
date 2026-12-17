@@ -120,6 +120,7 @@ PRAGMA custom_profiling_settings = '{"STATISTICS_SIZE": "true","EXTRA_INFO": "tr
 COPY flights FROM 'flights/On_Time_Reporting_Carrier_On_Time_Performance_(1987_present)_2025_*.csv' (FORMAT 'csv', delimiter ',', header 1);
 RESET custom_profiling_settings;
 PRAGMA enable_profiling='json';
+SET threads TO 8;
 PRAGMA profiling_output='profiler/q9_01.0.json';
 SELECT COUNT(*) FROM flights WHERE Distance BETWEEN 448.0 AND 579.0;
 PRAGMA profiling_output='profiler/q9_01.1.json';

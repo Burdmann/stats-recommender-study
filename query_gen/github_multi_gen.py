@@ -89,7 +89,7 @@ def miss(a, b):
             return va, vb
 
 
-out = setup[:]
+out = setup[:] + ["SET threads TO 8;"]  # loaded with one thread (see the setup), queried with 8
 q = 0
 groups = []  # NAME=QUERY lines of the .groups file next to SQL_OUT
 for a, b in PAIRS:

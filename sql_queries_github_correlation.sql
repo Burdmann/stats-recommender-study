@@ -19,6 +19,7 @@ COPY github_correlation FROM 'gha/github_correlation.csv' (FORMAT 'csv', delimit
 RESET custom_profiling_settings;
 RESET custom_profiling_settings;
 PRAGMA enable_profiling='json';
+SET threads TO 8;
 
 -- q1: unc_org_id & unc_payload_size (hit)
 PRAGMA profiling_output='profiler/q1.0.json';

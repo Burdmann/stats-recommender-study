@@ -28,6 +28,7 @@ PRAGMA custom_profiling_settings = '{"STATISTICS_SIZE": "true","EXTRA_INFO": "tr
 COPY github FROM 'gha/github.csv' (FORMAT 'csv', delimiter ',', header 1);
 RESET custom_profiling_settings;
 PRAGMA enable_profiling='json';
+SET threads TO 8;
 -- q1: actor_id & repo_id (hit)
 PRAGMA profiling_output='profiler/q1.0.json';
 SELECT COUNT(*) FROM github WHERE actor_id = 41898282 AND repo_id = 549863009;

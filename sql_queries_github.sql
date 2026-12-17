@@ -28,6 +28,7 @@ PRAGMA custom_profiling_settings = '{"STATISTICS_SIZE": "true","EXTRA_INFO": "tr
 COPY github FROM 'gha/github.csv' (FORMAT 'csv', delimiter ',', header 1);
 RESET custom_profiling_settings;
 PRAGMA enable_profiling='json';
+SET threads TO 8;
 
 PRAGMA profiling_output='profiler/q1.0.json';
 SELECT COUNT(*) FROM github WHERE created_at BETWEEN '2025-01-01 03:14:21' AND '2025-01-01 23:59:03';

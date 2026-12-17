@@ -27,6 +27,7 @@ CREATE TABLE chicago_taxi (
 "Dropoff Centroid  Location" VARCHAR
 );
 COPY chicago_taxi FROM 'chicago_taxi/chicago_taxi.csv' (FORMAT 'csv', delimiter ',', header 1, thousands ',');
+SET threads TO 8;
 SELECT COUNT(*) FROM chicago_taxi WHERE "Trip Start Timestamp" >= '2023-03-28 16:00:00' AND "Trip Start Timestamp" < '2023-04-14 06:30:00';
 SELECT COUNT(*) FROM chicago_taxi WHERE "Trip Start Timestamp" >= '2023-01-25 03:30:00' AND "Trip Start Timestamp" < '2023-12-04 13:30:00';
 SELECT COUNT(*) FROM chicago_taxi WHERE "Trip Start Timestamp" >= '2023-02-14 04:30:00' AND "Trip Start Timestamp" < '2023-04-22 16:00:00';

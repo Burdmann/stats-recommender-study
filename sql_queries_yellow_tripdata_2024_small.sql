@@ -21,6 +21,7 @@ CREATE TABLE trips(VendorID  BIGINT,
                                     congestion_surcharge DOUBLE,
                                     Airport_fee DOUBLE);;
 COPY trips FROM 'yellow_2024/small.csv' (FORMAT 'csv', delimiter ',', header 1);
+SET threads TO 8;
 SELECT COUNT(*) FROM trips WHERE trip_distance BETWEEN 170689.05139603166 AND 284447.03787541494;
 SELECT COUNT(*) FROM trips WHERE total_amount BETWEEN 127386.78896198481 AND 322253.06060095795;
 SELECT COUNT(*) FROM trips WHERE passenger_count = 3;
