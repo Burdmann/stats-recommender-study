@@ -55,6 +55,8 @@ struct ParquetScanFilter {
 	unique_ptr<TableFilterState> filter_state;
 };
 
+struct FileRowGroupStatistics;
+
 struct ParquetReaderScanState {
 	vector<idx_t> group_idx_list;
 	int64_t current_group;
@@ -80,6 +82,13 @@ struct ParquetReaderScanState {
 
 	//! (optional) pointer to the PhysicalOperator for logging
 	optional_ptr<const PhysicalOperator> op;
+
+	//! Whether Parquet's own statistics (footer min/max, bloom filters) prune row groups (parquet_builtin_pruning)
+	bool builtin_pruning = true;
+	//! The in-memory statistics of the current row group, built by build_parquet_statistics (nullptr if none)
+	optional_ptr<FileRowGroupStatistics> custom_stats;
+	//! Whether the current row group already counted towards rows_in_qualifying_partitions
+	bool group_has_qualifying_rows = false;
 };
 
 struct ParquetColumnDefinition {
@@ -225,6 +234,8 @@ private:
 	// Group span is the distance between the min page offset and the max page offset plus the max page compressed size
 	uint64_t GetGroupSpan(ParquetReaderScanState &state);
 	void PrepareRowGroupBuffer(ParquetReaderScanState &state, idx_t out_col_idx);
+	//! Checks the in-memory multi-column statistics of the current row group (after PrepareRowGroupBuffer)
+	void CheckMultiColumnStatistics(ParquetReaderScanState &state);
 	ParquetColumnSchema ParseColumnSchema(const SchemaElement &s_ele, idx_t max_define, idx_t max_repeat,
 	                                      idx_t schema_index, idx_t column_index,
 	                                      ParquetColumnSchemaType type = ParquetColumnSchemaType::COLUMN);

@@ -10,6 +10,7 @@
 #include "geo_parquet.hpp"
 #include "parquet_crypto.hpp"
 #include "parquet_metadata.hpp"
+#include "parquet_build_statistics.hpp"
 #include "parquet_reader.hpp"
 #include "parquet_writer.hpp"
 #include "reader/struct_column_reader.hpp"
@@ -1009,8 +1010,19 @@ static void LoadInternal(ExtensionLoader &loader) {
 	                                                  {LogicalType::VARCHAR, LogicalType::VARCHAR});
 	loader.RegisterFunction(parquet_key_fun);
 
+	// in-memory statistics of Parquet files (lakehouse setup)
+	TableFunctionSet build_statistics_set("build_parquet_statistics");
+	build_statistics_set.AddFunction(BuildParquetStatisticsFunction::GetFunction());
+	build_statistics_set.AddFunction(BuildParquetStatisticsFunction::GetListFunction());
+	loader.RegisterFunction(build_statistics_set);
+	loader.RegisterFunction(BuildParquetStatisticsFunction::GetClearFunction());
+
 	auto &config = DBConfig::GetConfig(db_instance);
 	config.replacement_scans.emplace_back(ParquetScanReplacement);
+	config.AddExtensionOption("parquet_builtin_pruning",
+	                          "Prune Parquet row groups with the file's own statistics (footer min/max, bloom "
+	                          "filters). The in-memory statistics of build_parquet_statistics prune regardless.",
+	                          LogicalType::BOOLEAN, Value::BOOLEAN(true));
 	config.AddExtensionOption("binary_as_string", "In Parquet files, interpret binary data as a string.",
 	                          LogicalType::BOOLEAN, Value(false));
 	config.AddExtensionOption("disable_parquet_prefetching", "Disable the prefetching mechanism in Parquet",

@@ -43,7 +43,7 @@ if [ -n "$ANALYSIS_DIR" ]; then
         cp "$ANALYSIS_DIR/final.csv" "$ANALYSIS_DIR/timing.json" "$ANALYSIS_DIR/coverage.csv" $folder/analysis/ || exit 1
 else
         progress "Analysing statistics (analyser.sh)"
-        rm test.db
+        rm -f test.db
         ./analyser.sh $folder/analysis $sql_file
 fi
 
@@ -69,7 +69,7 @@ run_inner() {
         mkdir -p $folder/log/$2
         mv profiler $folder/log/$2
         mv results.txt $folder/log/$2/results.txt
-        rm test.db
+        rm -f test.db
         progress "Run $run_count/$total_runs: $2 finished in $((SECONDS - run_start))s"
 }
 
@@ -84,7 +84,7 @@ run() {
 progress "Warm-up run (results discarded)"
 mkdir profiler
 $bin_dir/duckdb -statistic 9 -f $sql_file
-rm test.db
+rm -f test.db
 rm -r profiler
 
 

@@ -30,6 +30,8 @@
 #include "duckdb/planner/table_filter_state.hpp"
 #include "duckdb/common/multi_file/multi_file_reader.hpp"
 #include "duckdb/logging/log_manager.hpp"
+#include "duckdb/storage/statistics/additional/file_statistics.hpp"
+#include "duckdb/util/util.hpp"
 
 #include <cassert>
 #include <chrono>
@@ -1150,9 +1152,43 @@ void ParquetReader::PrepareRowGroupBuffer(ParquetReaderScanState &state, idx_t i
 	auto &column_reader = state.root_reader->Cast<StructColumnReader>().GetChildReader(column_id);
 
 	if (filters) {
-		auto stats = column_reader.Stats(state.group_idx_list[state.current_group], group.columns);
 		// filters contain output chunk index, not file col idx!
 		auto filter_entry = filters->filters.find(col_idx);
+		// the in-memory statistics of the row group (build_parquet_statistics); they are checked first, and while
+		// logging statistics every filtered column is checked even after the row group was pruned (as for DuckDB
+		// tables in RowGroup::CheckZonemap)
+		if (state.custom_stats && filter_entry != filters->filters.end() &&
+		    (state.offset_in_group != (idx_t)group.num_rows || Util::log_statistics)) {
+			auto column_entry = state.custom_stats->columns.find(column_id.GetId());
+			if (column_entry != state.custom_stats->columns.end() &&
+			    column_reader.Schema().schema_type == ParquetColumnSchemaType::COLUMN &&
+			    column_entry->second->GetType() == column_reader.Type()) {
+				uint64_t eval_start_nano = Util::log_statistics ? Util::GetTimeNano() : 0;
+				auto prune_result = FileStatistics::CheckColumn(*filter_entry->second, *column_entry->second);
+				if (Util::log_statistics) {
+					uint64_t eval_time_nano = Util::GetTimeNano() - eval_start_nano;
+					fprintf(stderr,
+					        "%lx,%lu,%lu,EVAL_STATISTICS,\"{\"\"table_id\"\":\"\"%s\"\",\"\"rowgroup\"\":%lu,"
+					        "\"\"column\"\":%lu,\"\"start_time\"\":%lu,\"\"result\"\":%u,\"\"eval_time\"\":%lu}\"\n",
+					        Util::session_id, Util::command_count, Util::GetTime(), file.path.c_str(),
+					        state.group_idx_list[state.current_group], column_id.GetId(), Util::GetTime(),
+					        (unsigned int)prune_result, eval_time_nano);
+				}
+				if (prune_result == FilterPropagateResult::FILTER_ALWAYS_FALSE ||
+				    prune_result == FilterPropagateResult::FILTER_FALSE_OR_NULL) {
+					// this effectively will skip this row group
+					state.offset_in_group = group.num_rows;
+					return;
+				}
+			}
+		}
+		if (state.offset_in_group == (idx_t)group.num_rows) {
+			// pruned by an earlier column
+			return;
+		}
+		auto stats = state.builtin_pruning
+		                 ? column_reader.Stats(state.group_idx_list[state.current_group], group.columns)
+		                 : nullptr;
 		if (stats && filter_entry != filters->filters.end()) {
 			auto &filter = *filter_entry->second;
 
@@ -1245,6 +1281,13 @@ void ParquetReader::InitializeScan(ClientContext &context, ParquetReaderScanStat
 	}
 	state.adaptive_filter.reset();
 	state.scan_filters.clear();
+	state.builtin_pruning = true;
+	Value builtin_pruning;
+	if (context.TryGetCurrentSetting("parquet_builtin_pruning", builtin_pruning) && !builtin_pruning.IsNull()) {
+		state.builtin_pruning = BooleanValue::Get(builtin_pruning);
+	}
+	state.custom_stats = nullptr;
+	state.group_has_qualifying_rows = false;
 	if (filters) {
 		state.adaptive_filter = make_uniq<AdaptiveFilter>(*filters);
 		for (auto &entry : filters->filters) {
@@ -1305,6 +1348,9 @@ bool ParquetReader::ScanInternal(ClientContext &context, ParquetReaderScanState 
 
 		// TODO: only need this if we have a deletion vector?
 		state.group_offset = GetRowGroupOffset(state.root_reader->Reader(), state.group_idx_list[state.current_group]);
+		state.custom_stats = filters ? FileStatistics::Get(file.path, state.group_idx_list[state.current_group])
+		                             : nullptr;
+		state.group_has_qualifying_rows = false;
 
 		uint64_t to_scan_compressed_bytes = 0;
 		for (idx_t i = 0; i < column_ids.size(); i++) {
@@ -1318,6 +1364,7 @@ bool ParquetReader::ScanInternal(ClientContext &context, ParquetReaderScanState 
 		}
 
 		auto &group = GetGroup(state);
+		CheckMultiColumnStatistics(state);
 		if (state.op) {
 			DUCKDB_LOG(context, PhysicalOperatorLogType, *state.op, "ParquetReader",
 			           state.offset_in_group == (idx_t)group.num_rows ? "SkipRowGroup" : "ReadRowGroup",
@@ -1382,6 +1429,14 @@ bool ParquetReader::ScanInternal(ClientContext &context, ParquetReaderScanState 
 		state.finished = true;
 		return false; // end of last group, we are done
 	}
+	// the profiler counters of the custom statistics, as in RowGroup::TemplatedScan
+	if (Util::track_actual_rows_scanned) {
+		Util::actual_rows_scanned += scan_count;
+	}
+	if (filters && Util::track_filter_input_rows) {
+		Util::filter_input_rows += scan_count;
+	}
+	RowScanTimer row_scan_timer;
 
 	auto &deletion_filter = state.root_reader->Reader().deletion_filter;
 
@@ -1464,9 +1519,45 @@ bool ParquetReader::ScanInternal(ClientContext &context, ParquetReaderScanState 
 		}
 	}
 
+	if (result.size() > 0 && Util::track_rows_in_qualifying_partitions && !state.group_has_qualifying_rows) {
+		Util::rows_in_qualifying_partitions += GetGroup(state).num_rows;
+		state.group_has_qualifying_rows = true;
+	}
+
 	rows_read += scan_count;
 	state.offset_in_group += scan_count;
 	return true;
+}
+
+void ParquetReader::CheckMultiColumnStatistics(ParquetReaderScanState &state) {
+	if (!filters || !state.custom_stats || state.custom_stats->multi_column.empty()) {
+		return;
+	}
+	auto &group = GetGroup(state);
+	if (state.offset_in_group == (idx_t)group.num_rows && !Util::log_statistics) {
+		return;
+	}
+	// constraints per file column; filters are keyed by the local column index
+	std::unordered_map<idx_t, MultiColumnConstraint> constraints;
+	auto &root_reader = state.root_reader->Cast<StructColumnReader>();
+	for (auto &entry : filters->filters) {
+		auto col_idx = MultiFileLocalIndex(entry.first);
+		if (col_idx.GetIndex() >= column_ids.size()) {
+			continue;
+		}
+		auto column_id = column_ids[col_idx];
+		auto &column_reader = root_reader.GetChildReader(column_id);
+		if (column_reader.Schema().schema_type != ParquetColumnSchemaType::COLUMN) {
+			continue; // a cast or other expression: its type is not the one the statistics were built on
+		}
+		constraints[column_id.GetId()].Collect(*entry.second, column_reader.Type());
+	}
+	auto prune_result = FileStatistics::CheckMultiColumn(file.path, state.group_idx_list[state.current_group],
+	                                                     *state.custom_stats, constraints);
+	if (prune_result == FilterPropagateResult::FILTER_ALWAYS_FALSE ||
+	    prune_result == FilterPropagateResult::FILTER_FALSE_OR_NULL) {
+		state.offset_in_group = group.num_rows;
+	}
 }
 
 } // namespace duckdb

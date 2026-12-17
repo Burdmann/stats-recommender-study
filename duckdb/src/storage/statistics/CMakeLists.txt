@@ -11,7 +11,8 @@ add_library_unity(
   string_stats.cpp
   struct_stats.cpp
   additional/stats_set.cpp
-  additional/multi_column_stats.cpp)
+  additional/multi_column_stats.cpp
+  additional/file_statistics.cpp)
 set(ALL_OBJECT_FILES
     ${ALL_OBJECT_FILES} $<TARGET_OBJECTS:duckdb_storage_statistics>
     PARENT_SCOPE)

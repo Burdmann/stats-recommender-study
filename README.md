@@ -39,6 +39,18 @@ To generate datasets, the bash script `generate_datasets.sh` can be used. This s
 
 ...
 
+### Lakehouse setup (Parquet in object storage, statistics in memory)
+
+The data lives as Parquet files in storage (a local folder or S3/MinIO through the built-in httpfs extension), and the statistics of every (file, row group) are built once into the memory of the DuckDB process by `SELECT * FROM build_parquet_statistics('<glob>')`. Later `read_parquet` scans of those files prune row groups with them, exactly as for DuckDB tables (same statistic types, `-statistic`/`-statistic-file` mappings, logs and profiler metrics, multi-column statistics included); the file path takes the place of the table name. `SET parquet_builtin_pruning = false` turns off Parquet's own pruning (string min/max, Parquet bloom filters), so only the custom statistics prune.
+
+```
+# MinIO credentials, once (DuckDB loads persistent secrets in every session)
+./duckdb/build/release/duckdb -c "CREATE PERSISTENT SECRET minio (TYPE s3, KEY_ID '...', SECRET '...', ENDPOINT 'localhost:9000', URL_STYLE 'path', USE_SSL false)"
+python3 generate_lakehouse.py sql_queries_github.sql s3://lakehouse sql_queries_github_lakehouse.sql
+./duckdb/build/release/duckdb -f sql_queries_github_lakehouse_data.sql && rm sql_queries_github_lakehouse_load.db
+./run_experiments.sh sql_queries_github_lakehouse.sql experiment_results/github_lakehouse 1 30 100 267680 2057312 10011232 39838432
+```
+
 ## Full list of changed files
 
 TODO: expand list
@@ -65,6 +77,7 @@ Changes have been made to the following files:
 - [column_data.cpp](./duckdb/src/storage/table/column_data.cpp)
 - [row_group.cpp](./duckdb/src/storage/table/row_group.cpp)
 - [standard_column_data.cpp](./duckdb/src/storage/table/standard_column_data.cpp)
+- [parquet_reader.cpp](./duckdb/extension/parquet/parquet_reader.cpp), [parquet_reader.hpp](./duckdb/extension/parquet/include/parquet_reader.hpp), [parquet_extension.cpp](./duckdb/extension/parquet/parquet_extension.cpp) (in-memory statistics of Parquet files)
 
 The following files have been added:
 
@@ -76,3 +89,6 @@ The following files have been added:
 - [empty_additional_stats.hpp](./duckdb/src/include/duckdb/storage/statistics/additional/empty_additional_stats.hpp)
 - [util.hpp](./duckdb/src/include/duckdb/util/util.hpp)
 - [util.cpp](./duckdb/src/util/util.cpp)
+- [file_statistics.hpp](./duckdb/src/include/duckdb/storage/statistics/additional/file_statistics.hpp)
+- [file_statistics.cpp](./duckdb/src/storage/statistics/additional/file_statistics.cpp)
+- [parquet_build_statistics.cpp](./duckdb/extension/parquet/parquet_build_statistics.cpp)

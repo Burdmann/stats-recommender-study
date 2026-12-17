@@ -29,7 +29,7 @@ else
         mkdir -p profiler/tables
         cat template.csv > $out_dir/$i.log
         $bin_dir/duckdb -statistic $i -log-statistics -f $file 2>> $out_dir/$i.log
-        rm test.db
+        rm -f test.db
         rm -r profiler
     done
 fi
@@ -51,7 +51,7 @@ for index in "${!pair_statistics[@]}"; do
     mkdir -p profiler/tables
     cat template.csv > $out_dir/pair_$i.log
     $bin_dir/duckdb -statistic-file $out_dir/pairs/pairs_$i.csv -log-statistics -f $file 2>> $out_dir/pair_$i.log
-    rm test.db
+    rm -f test.db
     rm -r profiler
     pair_args+=("PAIR_${pair_names[$index]}" $out_dir/pair_$i.log)
 done
@@ -80,5 +80,5 @@ python3 analyser_processor.py $out_dir/final.csv $out_dir/timing.json \
 	"NGRAM_MEDIUM" $single_dir/20.log \
 	"NGRAM_LARGE" $single_dir/21.log \
 	"${pair_args[@]}"
-rm test.db
+rm -f test.db
 python3 analyser_scatter_plotter.py $out_dir/final.csv final.png
