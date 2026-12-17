@@ -4,6 +4,8 @@
 #include "duckdb/common/vector_operations/vector_operations.hpp"
 #include "duckdb/function/compression_function.hpp"
 #include "duckdb/planner/table_filter.hpp"
+#include "duckdb/planner/filter/conjunction_filter.hpp"
+#include "duckdb/planner/filter/constant_filter.hpp"
 #include "duckdb/storage/data_pointer.hpp"
 #include "duckdb/storage/data_table.hpp"
 #include "duckdb/storage/statistics/distinct_statistics.hpp"
@@ -471,6 +473,68 @@ FilterPropagateResult ColumnData::CheckZonemap(ColumnScanState &state, TableFilt
 		return prune_result;
 	}
 	return FilterPropagateResult::NO_PRUNING_POSSIBLE;
+}
+
+bool ColumnData::RangeFilterPrunes(const TableFilter &filter, BaseStatistics &stats) {
+	bool has_lower_bound = false;
+	bool has_upper_bound = false;
+	Value lower_value;
+	Value upper_value;
+	vector<const TableFilter *> pending_filters;
+	pending_filters.push_back(&filter);
+	while (!pending_filters.empty()) {
+		auto candidate = pending_filters.back();
+		pending_filters.pop_back();
+		if (candidate->filter_type == TableFilterType::CONJUNCTION_AND) {
+			for (auto &child_filter : candidate->Cast<ConjunctionAndFilter>().child_filters) {
+				pending_filters.push_back(child_filter.get());
+			}
+			continue;
+		}
+		if (candidate->filter_type != TableFilterType::CONSTANT_COMPARISON) {
+			continue;
+		}
+		auto &comparison = candidate->Cast<ConstantFilter>();
+		switch (comparison.comparison_type) {
+		case ExpressionType::COMPARE_GREATERTHAN:
+		case ExpressionType::COMPARE_GREATERTHANOREQUALTO:
+			has_lower_bound = true;
+			lower_value = comparison.constant;
+			break;
+		case ExpressionType::COMPARE_LESSTHAN:
+		case ExpressionType::COMPARE_LESSTHANOREQUALTO:
+			has_upper_bound = true;
+			upper_value = comparison.constant;
+			break;
+		default:
+			break;
+		}
+	}
+	if (!has_lower_bound || !has_upper_bound || lower_value.type().id() != stats.GetType().id() ||
+	    upper_value.type().id() != stats.GetType().id()) {
+		return false;
+	}
+	auto range_type = stats.GetType().InternalType();
+	switch (range_type) {
+	case PhysicalType::BOOL:
+	case PhysicalType::INT8:
+	case PhysicalType::INT16:
+	case PhysicalType::INT32:
+	case PhysicalType::INT64:
+	case PhysicalType::INT128:
+	case PhysicalType::UINT8:
+	case PhysicalType::UINT16:
+	case PhysicalType::UINT32:
+	case PhysicalType::UINT64:
+	case PhysicalType::UINT128:
+	case PhysicalType::FLOAT:
+	case PhysicalType::DOUBLE:
+	case PhysicalType::VARCHAR:
+		return RangeQueryAdditionalStats(stats, range_type, lower_value, upper_value) ==
+		       FilterPropagateResult::FILTER_ALWAYS_FALSE;
+	default:
+		return false;
+	}
 }
 
 FilterPropagateResult ColumnData::CheckZonemap(TableFilter &filter) {

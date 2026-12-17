@@ -439,7 +439,6 @@ bool RowGroup::CheckZonemap(ScanFilterInfo &filters) {
 	auto &filter_list = filters.GetFilterList();
 	// new row group - label all filters as up for grabs again
 	filters.CheckAllFilters();
-	bool between_case_skip = false;
 	// While logging statistics (the analysis runs), every filter is evaluated even after one has pruned the row
 	// group, so the log has the result of every column's statistic. Otherwise the log would miss whether a later
 	// column would also have pruned it, which the assigners need to model queries that filter on several columns.
@@ -451,6 +450,13 @@ bool RowGroup::CheckZonemap(ScanFilterInfo &filters) {
 		GetColumn(base_column_index).stats->statistics.is_rowgroup = true;
 		uint64_t eval_start_nano = Util::log_statistics ? Util::GetTimeNano() : 0;
 		auto prune_result = GetColumn(base_column_index).CheckZonemap(filter);
+		// a lower and an upper bound (e.g. BETWEEN) are also checked together as a range, which can prune where
+		// each bound alone cannot; it counts as this column's result, so the log shows it
+		if (prune_result != FilterPropagateResult::FILTER_ALWAYS_FALSE &&
+		    prune_result != FilterPropagateResult::FILTER_FALSE_OR_NULL &&
+		    ColumnData::RangeFilterPrunes(filter, GetColumn(base_column_index).stats->statistics)) {
+			prune_result = FilterPropagateResult::FILTER_ALWAYS_FALSE;
+		}
 		if (Util::log_statistics) {
 			// eval_time: duration of evaluating this column's statistics against the filter, in ns
 			uint64_t eval_time_nano = Util::GetTimeNano() - eval_start_nano;
@@ -479,72 +485,8 @@ bool RowGroup::CheckZonemap(ScanFilterInfo &filters) {
 			// label the filter as always true so we don't need to check it anymore
 			filters.SetFilterAlwaysTrue(i);
 		}
-		bool has_lower_bound = false;
-		bool has_upper_bound = false;
-		Value lower_value;
-		Value upper_value;
-		vector<const TableFilter *> pending_filters;
-		pending_filters.push_back(&filter);
-		while (!pending_filters.empty()) {
-			auto candidate = pending_filters.back();
-			pending_filters.pop_back();
-			if (candidate->filter_type == TableFilterType::CONJUNCTION_AND) {
-				for (auto &child_filter : candidate->Cast<ConjunctionAndFilter>().child_filters) {
-					pending_filters.push_back(child_filter.get());
-				}
-				continue;
-			}
-			if (candidate->filter_type != TableFilterType::CONSTANT_COMPARISON) {
-				continue;
-			}
-			auto &comparison = candidate->Cast<ConstantFilter>();
-			switch (comparison.comparison_type) {
-			case ExpressionType::COMPARE_GREATERTHAN:
-			case ExpressionType::COMPARE_GREATERTHANOREQUALTO:
-				has_lower_bound = true;
-				lower_value = comparison.constant;
-				break;
-			case ExpressionType::COMPARE_LESSTHAN:
-			case ExpressionType::COMPARE_LESSTHANOREQUALTO:
-				has_upper_bound = true;
-				upper_value = comparison.constant;
-				break;
-			default:
-				break;
-			}
-		}
-
-		if (has_lower_bound && has_upper_bound) {
-			auto &statistics = GetColumn(base_column_index).stats->statistics;
-			auto range_type = statistics.GetType().InternalType();
-			if (lower_value.type().id() == statistics.GetType().id() &&
-			    upper_value.type().id() == statistics.GetType().id()) {
-				switch (range_type) {
-				case PhysicalType::BOOL:
-				case PhysicalType::INT8:
-				case PhysicalType::INT16:
-				case PhysicalType::INT32:
-				case PhysicalType::INT64:
-				case PhysicalType::INT128:
-				case PhysicalType::UINT8:
-				case PhysicalType::UINT16:
-				case PhysicalType::UINT32:
-				case PhysicalType::UINT64:
-				case PhysicalType::UINT128:
-				case PhysicalType::FLOAT:
-				case PhysicalType::DOUBLE:
-				case PhysicalType::VARCHAR:
-					between_case_skip =
-					    ColumnData::RangeQueryAdditionalStats(statistics, range_type, lower_value, upper_value) ==
-					    FilterPropagateResult::FILTER_ALWAYS_FALSE;
-					break;
-				default:
-					break;
-				}
-			}
-		}
 	}
-	if (pruned || between_case_skip) {
+	if (pruned) {
 		if (Util::log_statistics && multi_column_stats) {
 			// log the multi-column statistics as well, see the comment on `pruned` above
 			CheckMultiColumnStats(filters);

@@ -498,6 +498,10 @@ public:
 		return result;
 	}
 
+	//! Whether a filter with both a lower and an upper bound on the column (e.g. BETWEEN, also inside an AND) is
+	//! pruned by a range query on the additional statistics, which can prune where each bound alone cannot
+	static bool RangeFilterPrunes(const TableFilter &filter, BaseStatistics &stats);
+
 	static inline FilterPropagateResult RangeQueryAdditionalStats(BaseStatistics &stats, PhysicalType type,
 	                                                              const Value start, const Value end) {
 		switch (type) {
