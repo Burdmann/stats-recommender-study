@@ -1,0 +1,16 @@
+diff --git a/src/httpfs.cpp b/src/httpfs.cpp
+index 1f4c132..b4b280f 100644
+--- a/src/httpfs.cpp
++++ b/src/httpfs.cpp
+@@ -471,8 +471,9 @@ bool HTTPFileSystem::TryRangeRequest(FileHandle &handle, string url, HTTPHeaders
+ 
+ 			if (!hfh.flags.RequireParallelAccess()) {
+ 				// Update range request statistics
+-				const auto duration =
+-				    NumericCast<idx_t>(Timestamp::GetCurrentTimestamp().value - timestamp_before.value);
++				// the wall clock can jump backwards (e.g. NTP or WSL2 clock resyncs): count that as no time
++				const auto elapsed = Timestamp::GetCurrentTimestamp().value - timestamp_before.value;
++				const auto duration = elapsed > 0 ? NumericCast<idx_t>(elapsed) : idx_t(0);
+ 				hfh.AddStatistics(file_offset, buffer_out_len, duration);
+ 			}
+ 

@@ -18,6 +18,9 @@ duckdb_extension_load(httpfs
     GIT_URL https://github.com/duckdb/duckdb-httpfs
     GIT_TAG 13f8a814d41a978c3f19eb1dc76069489652ea6f
     INCLUDE_DIR src/include
+    # .github/patches/extensions/httpfs: wall_clock_jump.patch fixes an internal error when the wall clock jumps
+    # backwards during an S3 request (seen with WSL2 clock resyncs)
+    APPLY_PATCHES
 )
 
 
