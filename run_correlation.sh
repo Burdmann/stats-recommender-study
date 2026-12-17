@@ -6,6 +6,10 @@
 #   budget: words of bloom filter per queried column pair, one of the BUDGETS in generate_correlation.py
 # For the github variant (python3 query_gen/github_correlation_gen.py):
 #   SQL_FILE=sql_queries_github_correlation.sql STATS_DIR=github_correlation ./run_correlation.sh <folder> [budget]
+# GREEDY=1 also runs the greedy assigners (greedy, greedy_simple, greedy_pruning) with the byte budget of the hand
+# configurations (the measured statistics size of the first one). They need an analysis of the queries (analyser.sh,
+# into <folder>/analysis); ANALYSIS_DIR=<folder> reuses one instead, e.g. from a run with another budget:
+#   GREEDY=1 SQL_FILE=sql_queries_github_correlation.sql STATS_DIR=github_correlation ./run_correlation.sh <folder> 100
 sql_file=${SQL_FILE:-sql_queries_correlation.sql}
 folder=${1:-experiment_results/correlation}
 bin_dir="./duckdb/build/release"
@@ -14,6 +18,7 @@ stats=${STATS_DIR:-correlation}/budget_${2:-200}
 scale=$(( ${2:-200} / 4 ))
 
 script_start=$SECONDS
+mkdir -p $folder
 progress() {
         local elapsed=$((SECONDS - script_start))
         printf '[%s | +%dh%02dm] %s\n' "$(date +%H:%M:%S)" $((elapsed / 3600)) $((elapsed % 3600 / 60)) "$1"
@@ -45,6 +50,32 @@ for config in single_bloom multi_bloom both_half_bloom both_third_bloom; do
                 progress "Skipping $config: no $stats/$config.csv"
         fi
 done
+
+if [ -n "$GREEDY" ]; then
+        if [ -n "$ANALYSIS_DIR" ]; then
+                progress "Reusing the analysis in $ANALYSIS_DIR"
+                mkdir -p $folder/analysis
+                cp "$ANALYSIS_DIR/final.csv" "$ANALYSIS_DIR/timing.json" "$ANALYSIS_DIR/coverage.csv" $folder/analysis/ || exit 1
+        else
+                progress "Analysing statistics (analyser.sh)"
+                ./analyser.sh $folder/analysis $sql_file
+        fi
+        # the budget: the statistics size of the first hand configuration, as the profiler measured it
+        budget=$(python3 -c "
+import json, os, sys
+d = sys.argv[1]
+print(sum(s['size_bytes'] for f in os.listdir(d) for c in json.load(open(os.path.join(d, f)))['children']
+          for s in c.get('statistics_size', [])))" $folder/log/${configs[0]}/profiler/tables)
+        progress "Computing greedy assignments (budget $budget bytes, the size of ${configs[0]})"
+        mkdir -p $folder/greedy
+        python3 assigners/greedy.py $folder/analysis/final.csv $folder/greedy/greedy.csv $budget $folder/analysis/timing.json
+        python3 assigners/greedy_simple.py $folder/analysis/final.csv $folder/greedy/greedy_simple.csv $budget $folder/analysis/timing.json
+        python3 assigners/greedy_pruning.py $folder/analysis/final.csv $folder/greedy/greedy_pruning.csv $budget
+        for config in greedy greedy_simple greedy_pruning; do
+                configs+=("$config")
+                run "$bin_dir/duckdb -statistic-file $folder/greedy/$config.csv -f $sql_file" $config
+        done
+fi
 
 progress "Summary"
 SQL_FILE=$sql_file python3 multi_column/summary.py $folder/log none "${configs[@]}" | tee $folder/summary.txt

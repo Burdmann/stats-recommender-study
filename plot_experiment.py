@@ -47,6 +47,8 @@ PLOT_SETS = {
         ("BOTH_BLOOM_{s}", "Single + pair", "#ff7f0e"),
         ("BOTH_HALF_BLOOM_{s}", "Pair 50% + single 25% each", "#ff7f0e"),
         ("BOTH_THIRD_BLOOM_{s}", "Pair + single, 33% each", "#bcbd22"),
+        ("GREEDY_{s}", "Greedy (time model)", "#556B2F"),
+        ("GREEDY_PRUNING_{s}", "Greedy (pruning per byte)", "#7BC67E"),
     ]),
 }
 
