@@ -10,8 +10,6 @@ size4=$9
 bin_dir="./duckdb/build/release"
 
 # ---------------------------- EXAMPLES ---------------------------------
-# ./run_experiments.sh sql_queries_combined.sql combined_experiment/ 390656 1 1000 1
-# ./run_experiments.sh sql_queries_yellow_tripdata_2024.sql taxi_experiment/ 1171504 1 15 100
 # ./run_experiments.sh sql_queries_flights.sql experiment_results/flights 1 26 100 2999340 23252580 113266980 450820980
 # ./run_experiments.sh sql_queries_flights_line_plot.sql experiment_results/flights_line_plot 1 32 100 2999340 23252580 113266980 450820980
 # ./run_experiments.sh sql_queries_github.sql experiment_results/github 1 30 100 267680 2057312 10011232 39838432

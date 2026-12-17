@@ -3,7 +3,7 @@ out_dir=$1
 file=$2
 
 # ---------------------------- EXAMPLES ---------------------------------
-# ./analyser.sh taxi_experiment/analysis sql_queries_yellow_tripdata_2024.sql
+# ./analyser.sh experiment_results/github/analysis sql_queries_github.sql
 # Pairs only, reusing the single-column logs (0.log ... 21.log) of an earlier analysis of the same queries and data:
 # SINGLE_LOGS_DIR=experiment_results/github_coverage/analysis ./analyser.sh experiment_results/github_pairs/analysis sql_queries_github.sql
 # -----------------------------------------------------------------------
